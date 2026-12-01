@@ -458,63 +458,6 @@ class ParametresTempsEstimatifView(APIView):
         return Response(self._donnees(p))
 
 
-class MonResumeView(APIView):
-    """
-    Profil : résumé des lignes de feuille où la personne est « Employé », par affaire et prestation :
-    nombre de lignes, quantité, moyenne des Notes de rendement et des Notes de qualité (lignes notées seulement).
-    """
-    module = 'gsheets'
-
-    def get(self, request):
-        from decimal import Decimal, InvalidOperation
-
-        moi = getattr(request.user, 'employe', None)
-        if moi is None:
-            return Response({'groupes': [], 'note_rendement': None, 'note_qualite': None, 'nb_lignes': 0})
-        lignes = (LigneFeuille.objects.filter(employe=moi, description__isnull=False)
-                  .select_related('feuille', 'statut', 'description__projet__affaire', 'description__projet__prestation',
-                                  'description__projet__rendement')
-                  .prefetch_related('notes', 'feuille__criteres'))
-        serializer = LigneSerializer(context={'request': request})
-
-        def nombre(texte):
-            try:
-                return float(Decimal(str(texte))) if texte not in (None, '', '—') else None
-            except (InvalidOperation, ValueError):
-                return None
-
-        groupes, toutes_r, toutes_q = {}, [], []
-        for ligne in lignes:
-            projet = ligne.description.projet
-            cle = (projet.affaire_id, projet.prestation_id)
-            g = groupes.setdefault(cle, {
-                'affaire': f'{projet.affaire.num_affaire} - {projet.affaire.nom}' if projet.affaire.num_affaire else projet.affaire.nom,
-                'prestation': projet.prestation.nom, 'unite': projet.prestation.unite,
-                'nb_lignes': 0, 'quantite': 0.0, 'notes_r': [], 'notes_q': [],
-            })
-            g['nb_lignes'] += 1
-            g['quantite'] += float(ligne.description.quantite or 0)
-            r, q = nombre(serializer.get_note_rendement(ligne)), nombre(serializer.get_note_qualite(ligne))
-            if r is not None:
-                g['notes_r'].append(r)
-                toutes_r.append(r)
-            if q is not None:
-                g['notes_q'].append(q)
-                toutes_q.append(q)
-        moyenne = lambda liste: round(sum(liste) / len(liste), 2) if liste else None
-        return Response({
-            'nb_lignes': sum(g['nb_lignes'] for g in groupes.values()),
-            'note_rendement': moyenne(toutes_r), 'note_qualite': moyenne(toutes_q),
-            'nb_notes_rendement': len(toutes_r), 'nb_notes_qualite': len(toutes_q),
-            'groupes': sorted([{
-                'affaire': g['affaire'], 'prestation': g['prestation'], 'unite': g['unite'],
-                'nb_lignes': g['nb_lignes'], 'quantite': g['quantite'],
-                'note_rendement': moyenne(g['notes_r']), 'note_qualite': moyenne(g['notes_q']),
-                'nb_notes_rendement': len(g['notes_r']), 'nb_notes_qualite': len(g['notes_q']),
-            } for g in groupes.values()], key=lambda g: (g['affaire'], g['prestation'])),
-        })
-
-
 class StatutsFeuilleView(APIView):
     """Les statuts proposés dans les feuilles (lecture pour tous : le catalogue, lui, se gère dans Marchés > Statuts)."""
     def get(self, request):

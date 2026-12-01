@@ -107,6 +107,12 @@ case, ou **cliquez** le projet puis la case. Un projet planifié se déplace en 
 avec la croix (« Supprimer »). La personne planifiée est prévenue. La liste « Employés et leurs disponibilités »
 montre les jours ouvrables des 14 prochains jours sans rien de pointé ni de planifié.
 
+## Les notes de l'équipe
+
+**Rendement > Notes** : notes de rendement et de qualité moyennes par employé et par affaire, avec les filtres
+Affaires, Prestations, Projets / Communes et Liste des employés, l'œil pour le détail, et l'export Excel. Par défaut,
+chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendement > Notes »).
+
 ## Le Rendement
 
 Les sous-onglets partagent les mêmes filtres (affaires, prestations, tâches, employés, statut, période sur la Date de début).

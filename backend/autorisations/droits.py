@@ -37,6 +37,9 @@ MODULES = {
     'parametres_controles': {'libelle': 'Paramètres > Contrôles de cohérence', 'cible': None,
                              'actions': ['voir'],
                              'aide': 'La page des Contrôles de cohérence (et son bloc sur l’Accueil). Le reste de Paramètres reste au superadmin.'},
+    'rendement_notes': {'libelle': 'Rendement > Notes', 'cible': 'personnes',
+                        'actions': ['voir', 'exporter'],
+                        'aide': 'Les notes de rendement et de qualité moyennes des personnes du périmètre (par défaut : les siennes).'},
     'planning_projet': {'libelle': 'Planning Projet', 'cible': 'personnes',
                         'actions': ['voir', 'creer', 'modifier', 'supprimer', 'exporter'],
                         'aide': 'Le planning des personnes du périmètre. Créer / Modifier / Supprimer = planifier, '
@@ -113,6 +116,8 @@ BASE = {
     'gsheets_feuilles': {'voir': (TOUS, 'MEMBRE')},
     # Quantité des descriptions : sur les affaires où l'on peut pointer (responsable ou membre)
     'pointages_quantite': {'modifier': (TOUS, 'MEMBRE')},
+    # Rendement > Notes : chacun voit (et exporte) ses propres notes
+    'rendement_notes': {'voir': (TOUS, 'MOI'), 'exporter': (TOUS, 'MOI')},
     # Planning Projet : chacun voit (et exporte) son propre planning ; planifier passe par un rôle
     'planning_projet': {'voir': (TOUS, 'MOI'), 'exporter': (TOUS, 'MOI')},
     # Affichage Everwin : chacun voit (et exporte) son propre affichage
@@ -123,6 +128,7 @@ LIBELLE_BASE = {
     'pointages_quantite': 'Tout le monde, sur les affaires dont il est responsable ou membre',
     'affichage_everwin': 'Tout le monde voit et exporte son propre affichage ; celui des autres seulement par un rôle',
     'planning_projet': 'Tout le monde voit et exporte son propre planning ; celui des autres et la planification par un rôle',
+    'rendement_notes': 'Tout le monde voit et exporte ses propres notes ; celles des autres seulement par un rôle',
 }
 
 

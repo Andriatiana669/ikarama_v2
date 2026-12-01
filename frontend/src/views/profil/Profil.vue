@@ -1,7 +1,7 @@
 <!-- Mon profil : ma fiche, mon responsable, mes équipes, mes subordonnés directs. -->
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { equipesApi, monResumeApi, utilisateursApi } from '@/api'
+import { equipesApi, utilisateursApi } from '@/api'
 import { useRequete } from '@/composables/useRequete'
 import { useAuthStore } from '@/store/auth'
 import type { EmployeResume, Equipe } from '@/types'
@@ -15,11 +15,6 @@ const auth = useAuthStore()
 const employe = computed(() => auth.employe)
 
 const equipes = useRequete(() => equipesApi.mesEquipes(), [] as Equipe[])
-// Résumé : affaires / prestations où je suis « Employé » d'une ligne de feuille, moyennes des notes
-const resume = useRequete(() => monResumeApi(), null as Awaited<ReturnType<typeof monResumeApi>> | null)
-const note = (v: number | null) => (v === null ? '—' : v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
-const classeNote = (v: number | null) => (v === null ? '' : v >= 4 ? 'bonne' : v >= 2.5 ? 'moyenne' : 'faible')
-const quantite = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 0 })
 const subordonnes = useRequete(
   async () => (employe.value ? utilisateursApi.subordonnes(employe.value.id) : []),
   [] as EmployeResume[],
@@ -27,7 +22,6 @@ const subordonnes = useRequete(
 onMounted(() => {
   equipes.executer()
   subordonnes.executer()
-  resume.executer()
 })
 
 </script>
@@ -36,57 +30,10 @@ onMounted(() => {
   <div class="page">
     <EnTetePage titre="Mon profil" description="Ces informations viennent de l'API RH. Pour les corriger, contactez le service RH." />
 
-    <section class="carte resume">
-      <header class="carte-entete">
-        <h2>Mon résumé</h2>
-        <span class="texte-xs texte-doux">Lignes de feuille où je suis « Employé »</span>
-      </header>
-      <div class="carte-corps pile">
-        <UiChargement v-if="resume.chargement.value" />
-        <p v-else-if="!resume.donnees.value?.nb_lignes" class="texte-doux texte-petit">Vous n'êtes « Employé » d'aucune ligne de feuille pour l'instant.</p>
-        <template v-else>
-          <div class="indicateurs">
-            <div class="indicateur">
-              <span class="libelle">Affaires et prestations</span>
-              <strong>{{ resume.donnees.value!.groupes.length }}</strong>
-              <span class="texte-xs texte-doux">{{ pluriel(resume.donnees.value!.nb_lignes, 'ligne') }}</span>
-            </div>
-            <div class="indicateur" :class="classeNote(resume.donnees.value!.note_rendement)">
-              <span class="libelle">Note de rendement moyenne</span>
-              <strong>{{ note(resume.donnees.value!.note_rendement) }}</strong>
-              <span class="texte-xs texte-doux">sur {{ pluriel(resume.donnees.value!.nb_notes_rendement, 'ligne notée', 'lignes notées') }}</span>
-            </div>
-            <div class="indicateur" :class="classeNote(resume.donnees.value!.note_qualite)">
-              <span class="libelle">Note de qualité moyenne</span>
-              <strong>{{ note(resume.donnees.value!.note_qualite) }}</strong>
-              <span class="texte-xs texte-doux">sur {{ pluriel(resume.donnees.value!.nb_notes_qualite, 'ligne notée', 'lignes notées') }}</span>
-            </div>
-          </div>
-          <div class="tableau-conteneur">
-            <table class="tableau">
-              <thead>
-                <tr><th>Affaire</th><th>Prestation</th><th class="droite">Lignes</th><th class="droite">Quantité</th>
-                  <th class="droite">Note de rendement</th><th class="droite">Note de qualité</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="g in resume.donnees.value!.groupes" :key="`${g.affaire}-${g.prestation}`">
-                  <td class="gras">{{ g.affaire }}</td>
-                  <td>{{ g.prestation }}</td>
-                  <td class="droite">{{ g.nb_lignes }}</td>
-                  <td class="droite nowrap">{{ quantite(g.quantite) }} {{ g.unite }}</td>
-                  <td class="droite"><span class="note" :class="classeNote(g.note_rendement)" :title="`${g.nb_notes_rendement} ligne(s) notée(s)`">{{ note(g.note_rendement) }}</span></td>
-                  <td class="droite"><span class="note" :class="classeNote(g.note_qualite)" :title="`${g.nb_notes_qualite} ligne(s) notée(s)`">{{ note(g.note_qualite) }}</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="texte-xs texte-doux">
-            Moyennes des lignes notées seulement : la Note de rendement n'existe qu'une fois le projet au statut qui l'active,
-            et une ligne sans temps n'a pas de note.
-          </p>
-        </template>
-      </div>
-    </section>
+    <p class="alerte alerte-info texte-petit lien-notes">
+      <i class="bi bi-award" aria-hidden="true" />
+      Vos notes de rendement et de qualité moyennes sont dans <RouterLink to="/rendement/notes">Rendement > Notes</RouterLink>.
+    </p>
 
     <div class="grille-2">
       <section class="carte">
@@ -157,7 +104,7 @@ onMounted(() => {
 .liste { list-style: none; display: flex; flex-direction: column; gap: var(--e3); }
 .bloc { display: block; }
 .grille-2 { align-items: start; }
-.resume { margin-bottom: var(--e4); }
+.lien-notes { display: flex; align-items: center; gap: var(--e2); margin-bottom: var(--e4); }
 .indicateurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--e3); }
 .indicateur { display: flex; flex-direction: column; gap: 2px; padding: var(--e3); border-radius: var(--rayon); background: var(--surface-douce); border-left: 4px solid var(--bordure-forte); }
 .indicateur .libelle { font-size: var(--taille-s); color: var(--texte-doux); font-weight: 600; }

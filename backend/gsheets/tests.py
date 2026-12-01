@@ -625,17 +625,31 @@ class MesFeuillesEtProfilTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertEqual([r['code_barre'] for r in equipe[0]['responsables']], ['PR00001'])
         self.assertIn('PR2', [m['code_barre'] for m in equipe[0]['membres']])
 
-    def test_resume_du_profil(self):
+    def test_notes_moyennes(self):
+        """Rendement > Notes (ancien résumé du Profil) : même calcul, par employé et par affaire ; chacun voit les siennes."""
+        from autorisations.models import AttributionRole, DroitRole, Role
         feuille = self.creer().data
         Feuille.objects.filter(pk=feuille['id']).update(utiliser_criteres=False)          # note de qualité d'après les reprises
         LigneFeuille.objects.filter(feuille_id=feuille['id']).update(employe=self.moi, temps_prod=Decimal('4'),
                                                                     temps_reprise=Decimal('0.4'))
-        resume = self.client.get('/api/gsheets/mon-resume/').data
-        self.assertEqual((resume['nb_lignes'], len(resume['groupes'])), (2, 1))
-        groupe = resume['groupes'][0]
-        self.assertEqual((groupe['prestation'], groupe['quantite']), ('Saisie', 140.0))
-        self.assertIsNotNone(resume['note_rendement'])
-        self.assertEqual(resume['note_qualite'], 5.0)                                     # reprise 10 % du temps de prod
+        notes = self.client.get('/api/rendements/notes/').data
+        self.assertEqual((notes['moyennes']['nb_lignes'], len(notes['lignes'])), (2, 1))
+        ligne = notes['lignes'][0]
+        self.assertEqual((ligne['employe']['code_barre'], ligne['affaire']['nom']), ('PR00001', 'AF-01 - Recensement'))
+        self.assertIsNotNone(ligne['note_rendement'])
+        self.assertEqual(ligne['note_qualite'], 5.0)                                     # reprise 10 % du temps de prod
+        detail = self.client.get('/api/rendements/notes/detail/', {'employe': self.moi.id, 'affaire': self.affaire.id}).data
+        self.assertEqual((detail['prestations'][0]['prestation'], detail['prestations'][0]['quantite'], len(detail['lignes'])),
+                         ('Saisie', 140.0, 2))
+        # Tiana (sans rôle) ne voit que ses propres notes : aucune ici ; ni le détail de PR00001
+        tiana = self.client_de('PR2')
+        self.assertEqual(tiana.get('/api/rendements/notes/').data['lignes'], [])
+        self.assertEqual(tiana.get('/api/rendements/notes/detail/', {'employe': self.moi.id}).status_code, 403)
+        role = Role.objects.create(nom='Notes équipe')
+        DroitRole.objects.create(role=role, module='rendement_notes', action='voir', perimetre='TOUS')
+        AttributionRole.objects.create(role=role, critere='MATRICULE', employe=self.membre)
+        self.assertEqual(len(tiana.get('/api/rendements/notes/').data['lignes']), 1)      # par un rôle
+        self.assertEqual(self.client.get('/api/rendements/notes/exporter/').status_code, 200)
 
 
 class StatutControleTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):

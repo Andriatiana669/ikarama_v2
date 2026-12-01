@@ -45,6 +45,9 @@ créer, modifier, supprimer une feuille, importer des feuilles, exporter la list
 Ces droits portent sur **la feuille**, pas sur **ses données** : les membres et responsables saisissent toujours dans les
 lignes, et le créateur ou un responsable importe les données de la feuille.
 
+**Rendement > Notes** : chacun voit et exporte ses propres notes ; celles des autres seulement par un rôle (module
+« Rendement > Notes », périmètre de personnes).
+
 **Planning Projet** : chacun voit et exporte son propre planning ; voir l'équipe et planifier (Créer, Modifier, Supprimer)
 passent par un rôle (module « Planning Projet »). Le statut qui signifie « en train de faire » se coche dans
 Marchés > Statuts (rôle « En train de faire »).

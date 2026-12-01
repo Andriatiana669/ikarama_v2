@@ -94,10 +94,21 @@ Dans une feuille :
 
 La grille de votre semaine, une ligne par affaire et par tâche (celle d'autres personnes seulement si un rôle vous le permet). Naviguez avec **Semaine précédente / suivante**. L'icône message d'une case affiche le détail des pointages. Un total de jour ouvrable est **rouge** quand sa H_Durée n'atteint pas 8 h.
 
+## Mes notes (Rendement > Notes)
+
+**Rendement > Notes** montre vos **notes de rendement et de qualité moyennes**, par affaire (lignes de feuille dont
+vous êtes l'« Employé », lignes notées seulement). Filtrez par affaire, prestation ou projet / commune ; l'**œil**
+affiche le détail par prestation puis ligne par ligne. Sans rôle particulier, vous ne voyez que vos propres notes.
+
 ## Planning Projet
 
 Votre propre planning : ce que vous avez pointé, et ce qui est planifié pour vous. La page se met à jour **en direct**
 (pastille « En direct ») : une planification apparaît aussitôt, sans actualiser.
+
+## Mon profil
+
+**Profil** affiche vos informations (API RH), votre responsable, vos équipes et vos collaborateurs directs.
+Vos notes moyennes sont dans **Rendement > Notes**.
 
 ## Les notifications
 
@@ -107,4 +118,3 @@ Chaque soir, un **e-mail récapitulatif** reprend vos notifications non lues (s'
 
 ## Votre profil
 
-**Profil** affiche vos informations, votre équipe et **Mon résumé** : les affaires et prestations où vous êtes Employé, avec la moyenne de vos **Notes de rendement** et **Notes de qualité**.

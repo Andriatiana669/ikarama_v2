@@ -72,16 +72,6 @@ export interface EquipeAffaire {
 export const equipeFeuilleApi = async (id: Identifiant): Promise<EquipeAffaire[]> => (await apiClient.get(`/gsheets/feuilles/${id}/equipe/`)).data
 
 /** Profil : lignes où je suis « Employé », par affaire et prestation, et moyennes des notes */
-export interface ResumeProfil {
-  nb_lignes: number
-  note_rendement: number | null
-  note_qualite: number | null
-  nb_notes_rendement: number
-  nb_notes_qualite: number
-  groupes: { affaire: string; prestation: string; unite: string; nb_lignes: number; quantite: number
-    note_rendement: number | null; note_qualite: number | null; nb_notes_rendement: number; nb_notes_qualite: number }[]
-}
-export const monResumeApi = async (): Promise<ResumeProfil> => (await apiClient.get('/gsheets/mon-resume/')).data
 
 /** Statuts proposés dans les feuilles (lecture pour tous ; le catalogue se gère dans Marchés > Statuts) */
 export const statutsFeuilleApi = async (): Promise<{ id: Identifiant; nom: string; couleur: string }[]> =>

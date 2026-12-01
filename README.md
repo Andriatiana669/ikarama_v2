@@ -140,7 +140,7 @@ Chaque commande accepte `--simulation`. Exemples de crontab dans `docs/DEPLOIEME
   `marches_duree`.
   Postes et pôles comparés de façon tolérante (`autorisations/intitules.py`) ; diagnostic dans
   `autorisations/verification.py` (Paramètres > Vérification des droits) ; droits relus en temps réel (événement `droits`).
-  Modules `affichage_everwin` et `planning_projet` : par défaut, les siens seulement. `parametres_controles` : la page
+  Modules `affichage_everwin`, `planning_projet` et `rendement_notes` (`rendements/notes.py`) : par défaut, les siens seulement. `parametres_controles` : la page
   des Contrôles de cohérence par un rôle (le reste de Paramètres reste au superadmin). Autre droit de base : voir les feuilles de ses affaires. Plusieurs périmètres par action ; périmètre « Équipe de ».
 - Côté serveur : `module = '...'` sur la vue (contrôle « au moins une partie »), puis `q_droit(...)` pour filtrer les listes
   et `verifier(..., objet)` pour un objet précis. Côté écran : `auth.peut('creer', 'gsheets_feuilles')`.

@@ -8,7 +8,7 @@ export { equipesApi } from './equipes'
 export { reglesAccesApi, accesApi, rolesApi } from './autorisations'
 export { affairesApi, prestationsApi, projetsApi, tachesApi, statutsApi, descriptionsApi } from './marches'
 export { feuillesApi, lignesFeuilleApi, historiqueFeuilleApi } from './gsheets'
-export { ancienneDonneeApi, equipeFeuilleApi, monResumeApi, statutsFeuilleApi, tempsEstimatifApi } from './gsheets'
+export { ancienneDonneeApi, equipeFeuilleApi, statutsFeuilleApi, tempsEstimatifApi } from './gsheets'
 export {
   analyseEmployesApi,
   analyseRendementApi,
