@@ -1,64 +1,73 @@
 <!--
   Rendement > Notes (calculs : backend/rendements/notes.py ; module « Rendement > Notes » de Paramètres > Autorisation).
-    Moyennes des Notes de rendement et de qualité des lignes de feuille, par employé et par affaire (lignes où la
-    personne est « Employé », lignes notées seulement). Par défaut chacun ne voit que lui-même ; un rôle élargit.
-    Filtres (aucune case cochée = tout) : Affaires, Prestations, Projets / Communes, Liste des employés.
-    L'œil affiche le détail : moyennes par prestation, puis chaque ligne de feuille.
+    Une ligne par employé : nombre d'affaires et de prestations, Notes de rendement et de qualité PONDÉRÉES PAR LE TEMPS
+    passé sur chaque affaire (Production + Contrôle + Reprise) : Σ (note de l'affaire × part du temps) ; une affaire
+    pointée sans note compte pour 0. Par défaut chacun ne voit que lui-même ; un rôle élargit.
+    Filtres à gauche (aucune case cochée = tout) ; tableau comme celui des feuilles (pagination, filtres, colonnes,
+    recherche, export) ; l'œil affiche le détail par affaire puis ligne par ligne.
 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { notesApi } from '@/api/rendements'
-import type { DetailNotes, DonneesNotes, LigneNotes } from '@/api/rendements'
+import type { DetailNotes, LigneNotes, ResumeNotes } from '@/api/rendements'
 import { useToast } from '@/composables/useToast'
-import { useAuthStore } from '@/store/auth'
+import type { ChampFormulaire, Colonne } from '@/types'
 import ListeCases from '@/components/rendement/ListeCases.vue'
+import TableauDonnees from '@/components/ui/TableauDonnees.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiBouton from '@/components/ui/UiBouton.vue'
 import UiChargement from '@/components/ui/UiChargement.vue'
-import UiEtatVide from '@/components/ui/UiEtatVide.vue'
 import UiModale from '@/components/ui/UiModale.vue'
 
 const toast = useToast()
-const auth = useAuthStore()
 const choix = reactive({ affaires: [] as (number | string)[], prestations: [] as (number | string)[], projets: [] as (number | string)[],
   employes: [] as (number | string)[] })
 const filtres = computed(() => Object.fromEntries(Object.entries(choix).map(([k, v]) => [k, v.join(',')])))
-const donnees = ref<DonneesNotes | null>(null)
-const chargement = ref(false)
-async function charger() {
-  chargement.value = true
+const resume = ref<ResumeNotes | null>(null)
+const tableau = ref<{ recharger: () => void } | null>(null)
+
+async function chargerResume() {
   try {
-    donnees.value = await notesApi.charger(filtres.value)
-    // Retirer les choix qui ne sont plus proposés (ex. prestations d'une affaire décochée)
-    const o = donnees.value.options
+    resume.value = await notesApi.resume(filtres.value)
+    const o = resume.value.options
     const garder = (liste: (number | string)[], options: { id: number }[]) => liste.filter((id) => options.some((x) => x.id === id))
     if (choix.prestations.some((id) => !o.prestations.some((x) => x.id === id))) choix.prestations = garder(choix.prestations, o.prestations)
     if (choix.projets.some((id) => !o.projets.some((x) => x.id === id))) choix.projets = garder(choix.projets, o.projets)
   } catch (e) {
     toast.erreur(e)
-  } finally {
-    chargement.value = false
   }
 }
-onMounted(charger)
-watchDebounced(filtres, charger, { debounce: 300, deep: true })
+onMounted(chargerResume)
+watchDebounced(filtres, chargerResume, { debounce: 300, deep: true })
+
+// Le tableau (même composant que les feuilles) : la source reçoit les filtres de gauche
+const source = {
+  lister: (p?: Record<string, unknown>) => notesApi.lister({ ...(p ?? {}), ...filtres.value }),
+  exporter: (p: Record<string, unknown>) => notesApi.exporter({ ...p, ...filtres.value }),
+}
+const colonnes: Colonne[] = [
+  { cle: 'employe', libelle: 'Employé', triable: true },
+  { cle: 'nb_affaires', libelle: 'Affaire', triable: true, alignement: 'droite' },
+  { cle: 'nb_prestations', libelle: 'Prestation', triable: true, alignement: 'droite' },
+  { cle: 'heures', libelle: 'Temps (h)', triable: true, alignement: 'droite', masqueeParDefaut: true },
+  { cle: 'note_rendement', libelle: 'Note de rendement moyenne', triable: true, alignement: 'droite' },
+  { cle: 'note_qualite', libelle: 'Note de qualité moyenne', triable: true, alignement: 'droite' },
+]
+const CLASSES = [
+  { valeur: 'bonne', libelle: 'Bonne (4 et plus)' }, { valeur: 'moyenne', libelle: 'Moyenne (2,5 à 4)' },
+  { valeur: 'faible', libelle: 'Faible (moins de 2,5)' }, { valeur: 'aucune', libelle: 'Sans note' },
+]
+const filtresTableau: ChampFormulaire[] = [
+  { cle: 'note_rendement', libelle: 'Note de rendement', type: 'select', placeholder: 'Toutes', options: CLASSES },
+  { cle: 'note_qualite', libelle: 'Note de qualité', type: 'select', placeholder: 'Toutes', options: CLASSES },
+]
+// Les filtres de gauche changent : le tableau se recharge
+watch(filtres, () => tableau.value?.recharger(), { deep: true })
 
 const note = (v: number | null) => (v === null ? '—' : v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 const classeNote = (v: number | null) => (v === null ? '' : v >= 4 ? 'bonne' : v >= 2.5 ? 'moyenne' : 'faible')
-const quantite = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
-
-// Tri du tableau
-const tri = ref<{ cle: 'employe' | 'affaire' | 'note_rendement' | 'note_qualite'; sens: 1 | -1 }>({ cle: 'employe', sens: 1 })
-function trier(cle: typeof tri.value.cle) {
-  tri.value = { cle, sens: tri.value.cle === cle ? (tri.value.sens === 1 ? -1 : 1) : (cle.startsWith('note') ? -1 : 1) }
-}
-const lignes = computed(() => [...(donnees.value?.lignes ?? [])].sort((a, b) => {
-  const v = (l: LigneNotes) => (tri.value.cle === 'employe' ? l.employe.identifiant : tri.value.cle === 'affaire' ? l.affaire.nom : l[tri.value.cle] ?? -1)
-  const x = v(a), y = v(b)
-  return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * tri.value.sens
-}))
-const flecheTri = (cle: string) => (tri.value.cle !== cle ? 'bi-arrow-down-up' : tri.value.sens === 1 ? 'bi-sort-up' : 'bi-sort-down')
+const nombre = (v: number, d = 2) => v.toLocaleString('fr-FR', { maximumFractionDigits: d })
 
 // Détail (œil)
 const detailOuvert = ref(false)
@@ -69,24 +78,13 @@ async function ouvrirDetail(l: LigneNotes) {
   detail.value = null
   detailOuvert.value = true
   try {
-    detail.value = await notesApi.detail({ employe: l.employe.id, affaire: l.affaire.id, prestations: filtres.value.prestations ?? '', projets: filtres.value.projets ?? '' })
+    detail.value = await notesApi.detail({ employe: l.employe.id, affaires: filtres.value.affaires ?? '',
+      prestations: filtres.value.prestations ?? '', projets: filtres.value.projets ?? '' })
   } catch (e) {
     toast.erreur(e)
   }
 }
 watch(detailOuvert, (v) => !v && (detail.value = null))
-
-const exportEnCours = ref(false)
-async function exporter() {
-  exportEnCours.value = true
-  try {
-    await notesApi.exporter(filtres.value)
-  } catch (e) {
-    toast.erreur(e)
-  } finally {
-    exportEnCours.value = false
-  }
-}
 </script>
 
 <template>
@@ -94,107 +92,111 @@ async function exporter() {
     <header class="ligne-titre">
       <div>
         <h1>Notes</h1>
-        <p class="texte-doux texte-petit">Notes de rendement et de qualité moyennes, par employé et par affaire (lignes de feuille où la personne est « Employé », lignes notées seulement).</p>
+        <p class="texte-doux texte-petit">Notes de rendement et de qualité de chaque employé, pondérées par le temps passé sur chaque affaire
+          (Production, Contrôle, Reprise) : Σ (note de l’affaire × part du temps) ; une affaire pointée sans note compte pour 0.</p>
       </div>
-      <UiBouton v-if="auth.peut('exporter', 'rendement_notes')" icone="download" :chargement="exportEnCours" :desactive="!donnees?.lignes.length" @click="exporter">Exporter</UiBouton>
     </header>
 
     <div class="disposition">
       <aside class="filtres">
-        <ListeCases v-model="choix.affaires" titre="Affaires" :options="donnees?.options.affaires ?? []" aide="Aucune cochée : toutes." />
-        <ListeCases v-model="choix.prestations" titre="Prestations" :options="donnees?.options.prestations ?? []" aide="Aucune cochée : toutes." />
-        <ListeCases v-model="choix.projets" titre="Projets / Communes" :options="donnees?.options.projets ?? []" aide="Aucun coché : tous." />
-        <ListeCases v-model="choix.employes" titre="Liste des employés" :options="donnees?.options.employes ?? []" aide="Aucun coché : tous." />
+        <ListeCases v-model="choix.affaires" titre="Affaires" :options="resume?.options.affaires ?? []" aide="Aucune cochée : toutes." />
+        <ListeCases v-model="choix.prestations" titre="Prestations" :options="resume?.options.prestations ?? []" aide="Aucune cochée : toutes." />
+        <ListeCases v-model="choix.projets" titre="Projets / Communes" :options="resume?.options.projets ?? []" aide="Aucun coché : tous." />
+        <ListeCases v-model="choix.employes" titre="Liste des employés" :options="resume?.options.employes ?? []" aide="Aucun coché : tous." />
       </aside>
 
       <div class="centre">
-        <div v-if="donnees" class="indicateurs">
-          <div class="indicateur" :class="classeNote(donnees.moyennes.note_rendement)">
+        <div v-if="resume" class="indicateurs">
+          <div class="indicateur" :class="classeNote(resume.moyennes.note_rendement)">
             <span class="libelle">Note de rendement moyenne</span>
-            <strong>{{ note(donnees.moyennes.note_rendement) }}</strong>
-            <span class="texte-xs texte-doux">sur {{ donnees.moyennes.nb_notes_rendement }} ligne(s) notée(s)</span>
+            <strong>{{ note(resume.moyennes.note_rendement) }}</strong>
+            <span class="texte-xs texte-doux">moyenne des {{ resume.moyennes.nb_employes }} employé(s)</span>
           </div>
-          <div class="indicateur" :class="classeNote(donnees.moyennes.note_qualite)">
+          <div class="indicateur" :class="classeNote(resume.moyennes.note_qualite)">
             <span class="libelle">Note de qualité moyenne</span>
-            <strong>{{ note(donnees.moyennes.note_qualite) }}</strong>
-            <span class="texte-xs texte-doux">sur {{ donnees.moyennes.nb_notes_qualite }} ligne(s) notée(s)</span>
+            <strong>{{ note(resume.moyennes.note_qualite) }}</strong>
+            <span class="texte-xs texte-doux">moyenne des {{ resume.moyennes.nb_employes }} employé(s)</span>
           </div>
           <div class="indicateur">
-            <span class="libelle">Lignes de feuille</span>
-            <strong>{{ donnees.moyennes.nb_lignes }}</strong>
-            <span class="texte-xs texte-doux">{{ lignes.length }} employé(s) × affaire(s)</span>
+            <span class="libelle">Temps pris en compte</span>
+            <strong>{{ nombre(resume.moyennes.heures, 1) }} h</strong>
+            <span class="texte-xs texte-doux">Production, Contrôle, Reprise</span>
           </div>
         </div>
 
-        <section class="carte tableau-notes">
-          <UiChargement v-if="!donnees" />
-          <UiEtatVide v-else-if="!lignes.length" icone="award" titre="Aucune note pour cette sélection"
-            texte="Les notes viennent des lignes de feuille où la personne est « Employé »." />
-          <div v-else class="tableau-conteneur">
-            <table class="notes">
-              <thead>
-                <tr>
-                  <th><button type="button" class="tri" @click="trier('employe')">Employé <i class="bi" :class="flecheTri('employe')" aria-hidden="true" /></button></th>
-                  <th><button type="button" class="tri" @click="trier('affaire')">Affaire <i class="bi" :class="flecheTri('affaire')" aria-hidden="true" /></button></th>
-                  <th class="droite"><button type="button" class="tri" @click="trier('note_rendement')">Note de rendement moyenne <i class="bi" :class="flecheTri('note_rendement')" aria-hidden="true" /></button></th>
-                  <th class="droite"><button type="button" class="tri" @click="trier('note_qualite')">Note de qualité moyenne <i class="bi" :class="flecheTri('note_qualite')" aria-hidden="true" /></button></th>
-                  <th class="centre-col"><span class="visuellement-cache">Détails</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="l in lignes" :key="`${l.employe.id}-${l.affaire.id}`">
-                  <td><span class="personne"><UiAvatar :nom="l.employe.nom_affiche" :matricule="l.employe.code_barre" />{{ l.employe.identifiant }}</span></td>
-                  <td>{{ l.affaire.nom }}</td>
-                  <td class="droite"><span class="valeur-note" :class="classeNote(l.note_rendement)">{{ note(l.note_rendement) }}</span>
-                    <span class="texte-xs texte-doux"> ({{ l.nb_notes_rendement }})</span></td>
-                  <td class="droite"><span class="valeur-note" :class="classeNote(l.note_qualite)">{{ note(l.note_qualite) }}</span>
-                    <span class="texte-xs texte-doux"> ({{ l.nb_notes_qualite }})</span></td>
-                  <td class="centre-col">
-                    <UiBouton variante="fantome" icone="eye" petit icone-seule @click="ouvrirDetail(l)">Détails de {{ l.employe.identifiant }} pour {{ l.affaire.nom }}</UiBouton>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="texte-xs texte-doux note-bas">Entre parenthèses : nombre de lignes notées. Moyennes des lignes notées seulement : la Note de rendement
-            n'existe qu'une fois le projet au statut qui l'active, et une ligne sans temps n'a pas de note.</p>
-        </section>
+        <TableauDonnees ref="tableau" titre="Notes par employé" icone="award" cle-stockage="rendement-notes" :source="source"
+          :colonnes="colonnes" :filtres="filtresTableau" :taille-page="25" :cliquable="false"
+          placeholder-recherche="Rechercher un employé" vide-titre="Aucune note pour cette sélection"
+          vide-texte="Les notes viennent des lignes de feuille où la personne est « Employé ».">
+          <template #cellule-employe="{ ligne }">
+            <span class="personne"><UiAvatar :nom="ligne.employe.nom_affiche" :matricule="ligne.employe.code_barre" />{{ ligne.employe.identifiant }}</span>
+          </template>
+          <template #cellule-nb_affaires="{ ligne }"><span class="compte">{{ ligne.nb_affaires }}</span></template>
+          <template #cellule-nb_prestations="{ ligne }"><span class="compte">{{ ligne.nb_prestations }}</span></template>
+          <template #cellule-heures="{ ligne }">{{ nombre(ligne.heures, 1) }}</template>
+          <template #cellule-note_rendement="{ ligne }">
+            <span class="valeur-note" :class="classeNote(ligne.note_rendement)">{{ note(ligne.note_rendement) }}</span>
+            <i v-if="ligne.sans_temps && ligne.note_rendement !== null" class="bi bi-info-circle sans-temps" title="Sans temps pointé : moyenne simple des affaires" />
+          </template>
+          <template #cellule-note_qualite="{ ligne }">
+            <span class="valeur-note" :class="classeNote(ligne.note_qualite)">{{ note(ligne.note_qualite) }}</span>
+            <i v-if="ligne.sans_temps && ligne.note_qualite !== null" class="bi bi-info-circle sans-temps" title="Sans temps pointé : moyenne simple des affaires" />
+          </template>
+          <template #actions-ligne="{ ligne }">
+            <UiBouton variante="fantome" icone="eye" petit icone-seule @click.stop="ouvrirDetail(ligne)">Détails de {{ ligne.employe.identifiant }}</UiBouton>
+          </template>
+        </TableauDonnees>
+        <p class="texte-xs texte-doux">Une note sans temps pointé (anciennes données) est la moyenne simple des affaires
+          <i class="bi bi-info-circle" aria-hidden="true" />.</p>
       </div>
     </div>
 
-    <UiModale v-model="detailOuvert" :titre="detailEnCours ? `${detailEnCours.employe.identifiant} – ${detailEnCours.affaire.nom}` : 'Détails'" taille="grande">
+    <UiModale v-model="detailOuvert" :titre="detailEnCours ? `Notes de ${detailEnCours.employe.identifiant}` : 'Détails'" taille="grande">
       <UiChargement v-if="!detail" />
       <template v-else>
-        <h3 class="titre-detail">Par prestation</h3>
+        <div class="resume-detail">
+          <span>Note de rendement : <strong class="valeur-note" :class="classeNote(detail.note_rendement)">{{ note(detail.note_rendement) }}</strong></span>
+          <span>Note de qualité : <strong class="valeur-note" :class="classeNote(detail.note_qualite)">{{ note(detail.note_qualite) }}</strong></span>
+          <span class="texte-doux">{{ nombre(detail.heures, 1) }} h (Production, Contrôle, Reprise)</span>
+        </div>
+        <h3 class="titre-detail">Par affaire (pondération par le temps)</h3>
         <div class="tableau-conteneur">
           <table class="notes compact">
-            <thead><tr><th>Prestation</th><th class="droite">Lignes</th><th class="droite">Quantité</th>
-              <th class="droite">Note de rendement</th><th class="droite">Note de qualité</th></tr></thead>
+            <thead><tr><th>Affaire</th><th class="droite">Temps</th><th class="droite">Part</th>
+              <th class="droite">Note de rendement</th><th class="droite">× part</th><th class="droite">Note de qualité</th><th class="droite">× part</th></tr></thead>
             <tbody>
-              <tr v-for="g in detail.prestations" :key="g.prestation">
-                <td class="gras">{{ g.prestation }}</td><td class="droite">{{ g.nb_lignes }}</td>
-                <td class="droite">{{ quantite(g.quantite) }} {{ g.unite }}</td>
-                <td class="droite"><span class="valeur-note" :class="classeNote(g.note_rendement)">{{ note(g.note_rendement) }}</span></td>
-                <td class="droite"><span class="valeur-note" :class="classeNote(g.note_qualite)">{{ note(g.note_qualite) }}</span></td>
+              <tr v-for="a in detail.affaires" :key="a.affaire.id">
+                <td class="gras">{{ a.affaire.nom }}</td>
+                <td class="droite">{{ nombre(a.heures, 1) }} h</td>
+                <td class="droite">{{ nombre(a.part, 1) }} %</td>
+                <td class="droite"><span class="valeur-note" :class="classeNote(a.note_rendement)">{{ note(a.note_rendement) }}</span></td>
+                <td class="droite texte-doux">{{ nombre(a.contribution_rendement, 3) }}</td>
+                <td class="droite"><span class="valeur-note" :class="classeNote(a.note_qualite)">{{ note(a.note_qualite) }}</span></td>
+                <td class="droite texte-doux">{{ nombre(a.contribution_qualite, 3) }}</td>
               </tr>
             </tbody>
+            <tfoot><tr><td class="gras">Note finale (somme)</td><td /><td class="droite">100 %</td><td /><td class="droite gras">{{ note(detail.note_rendement) }}</td>
+              <td /><td class="droite gras">{{ note(detail.note_qualite) }}</td></tr></tfoot>
           </table>
         </div>
+        <p class="texte-xs texte-doux">Une affaire pointée sans note compte pour 0 ; une affaire notée mais jamais pointée (temps 0) n’entre pas dans la note.</p>
         <h3 class="titre-detail">Ligne par ligne</h3>
         <div class="tableau-conteneur defilant">
           <table class="notes compact">
-            <thead><tr><th>Feuille</th><th>Projet / Commune</th><th>Description</th><th class="droite">Quantité</th><th>Statut</th>
+            <thead><tr><th>Feuille</th><th>Affaire</th><th>Projet / Commune</th><th>Description</th><th class="droite">Quantité</th><th>Statut</th>
               <th class="droite">Rendement</th><th class="droite">Qualité</th></tr></thead>
             <tbody>
               <tr v-for="l in detail.lignes" :key="`${l.feuille_id}-${l.numero}`">
                 <td><RouterLink :to="`/google-sheet/feuilles/${l.feuille_id}`">{{ l.feuille }}</RouterLink><span class="texte-xs texte-doux">, ligne {{ l.numero }}</span></td>
+                <td>{{ l.affaire }}</td>
                 <td>{{ l.projet }}<span class="texte-xs texte-doux"> · {{ l.prestation }}</span></td>
                 <td>{{ l.description }}</td>
-                <td class="droite">{{ quantite(l.quantite) }} {{ l.unite }}</td>
+                <td class="droite">{{ nombre(l.quantite) }} {{ l.unite }}</td>
                 <td><span v-if="l.statut" class="statut" :style="{ background: l.statut_couleur ?? undefined }">{{ l.statut }}</span><span v-else class="texte-leger">—</span></td>
                 <td class="droite"><span class="valeur-note" :class="classeNote(l.note_rendement)">{{ note(l.note_rendement) }}</span></td>
                 <td class="droite"><span class="valeur-note" :class="classeNote(l.note_qualite)">{{ note(l.note_qualite) }}</span></td>
               </tr>
+              <tr v-if="!detail.lignes.length"><td colspan="8" class="texte-doux">Aucune ligne de feuille notée.</td></tr>
             </tbody>
           </table>
         </div>
@@ -205,7 +207,7 @@ async function exporter() {
 
 <style scoped>
 .page-large { max-width: none; }
-.ligne-titre { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e3); margin-bottom: var(--e4); }
+.ligne-titre { margin-bottom: var(--e4); }
 .disposition { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--e4); align-items: start; }
 .filtres { display: flex; flex-direction: column; gap: var(--e3); }
 .centre { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
@@ -217,23 +219,19 @@ async function exporter() {
 .indicateur.bonne { border-left-color: var(--succes); } .indicateur.bonne strong { color: var(--succes); }
 .indicateur.moyenne { border-left-color: #f59e0b; } .indicateur.moyenne strong { color: #b45309; }
 .indicateur.faible { border-left-color: var(--rouge); } .indicateur.faible strong { color: var(--rouge); }
-.tableau-notes { padding: var(--e3); }
-.notes { width: 100%; border-collapse: collapse; font-size: var(--taille-s); }
-.notes th { padding: 10px; background: var(--marine); color: #fff; text-align: left; font-weight: 600; }
-.notes th:first-child { border-top-left-radius: var(--rayon); } .notes th:last-child { border-top-right-radius: var(--rayon); }
-.notes td { padding: 8px 10px; border-bottom: 1px solid var(--bordure); vertical-align: middle; }
-.notes tbody tr:nth-child(even) td { background: #f7f7f7; }
-.notes.compact th { padding: 6px 8px; font-size: var(--taille-xs); } .notes.compact td { padding: 5px 8px; font-size: var(--taille-xs); }
-.droite { text-align: right !important; } .centre-col { text-align: center !important; width: 60px; }
-.tri { display: inline-flex; align-items: center; gap: 6px; border: none; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .personne { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--marine); }
+.compte { display: inline-block; min-width: 28px; padding: 1px 8px; border-radius: 999px; background: var(--marine-pale); color: var(--marine); font-weight: 800; text-align: center; }
 .valeur-note { font-weight: 800; }
 .valeur-note.bonne { color: var(--succes); } .valeur-note.moyenne { color: #b45309; } .valeur-note.faible { color: var(--rouge); }
-.note-bas { margin-top: var(--e2); }
+.sans-temps { margin-left: 4px; color: var(--texte-doux); font-size: 0.75rem; }
+.resume-detail { display: flex; flex-wrap: wrap; gap: var(--e4); align-items: baseline; padding: var(--e2) var(--e3); border-radius: var(--rayon); background: var(--surface-douce); }
 .titre-detail { margin: var(--e3) 0 var(--e2); font-size: var(--taille-s); color: var(--marine); text-transform: uppercase; letter-spacing: 0.04em; }
-.titre-detail:first-child { margin-top: 0; }
-.defilant { max-height: 50vh; overflow-y: auto; }
+.notes { width: 100%; border-collapse: collapse; }
+.notes th { padding: 6px 8px; background: var(--marine); color: #fff; text-align: left; font-weight: 600; font-size: var(--taille-xs); }
+.notes td { padding: 5px 8px; border-bottom: 1px solid var(--bordure); font-size: var(--taille-xs); }
+.notes tfoot td { border-top: 2px solid var(--marine); background: var(--surface-douce); }
+.droite { text-align: right !important; }
+.defilant { max-height: 45vh; overflow-y: auto; }
 .statut { padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 0.68rem; font-weight: 700; background: var(--texte-doux); }
-.visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 1000px) { .disposition { grid-template-columns: 1fr; } .indicateurs { grid-template-columns: 1fr; } }
 </style>

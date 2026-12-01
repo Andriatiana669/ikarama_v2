@@ -96,9 +96,17 @@ La grille de votre semaine, une ligne par affaire et par tâche (celle d'autres 
 
 ## Mes notes (Rendement > Notes)
 
-**Rendement > Notes** montre vos **notes de rendement et de qualité moyennes**, par affaire (lignes de feuille dont
-vous êtes l'« Employé », lignes notées seulement). Filtrez par affaire, prestation ou projet / commune ; l'**œil**
-affiche le détail par prestation puis ligne par ligne. Sans rôle particulier, vous ne voyez que vos propres notes.
+**Rendement > Notes** montre votre **note de rendement** et votre **note de qualité**, pondérées par le **temps passé**
+sur chaque affaire (heures pointées en Production, Contrôle et Reprise) :
+
+- la note d'une affaire est la moyenne de ses lignes de feuille notées où vous êtes « Employé » ;
+- votre note = Σ (note de l'affaire × part de votre temps sur cette affaire) ; une affaire pointée **sans note
+  compte pour 0** ;
+- sans aucun temps pointé (anciennes données), c'est la moyenne simple de vos affaires.
+
+Le tableau (comme celui des feuilles : filtres, colonnes, recherche, pagination, export) donne le nombre d'affaires et
+de prestations ; l'**œil** affiche le calcul affaire par affaire (temps, part, note, contribution), puis chaque ligne.
+Sans rôle particulier, vous ne voyez que vos propres notes.
 
 ## Planning Projet
 

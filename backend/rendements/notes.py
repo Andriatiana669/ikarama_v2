@@ -1,14 +1,25 @@
 # backend/rendements/notes.py
 """
-Rendement > Notes : moyennes des Notes de rendement et de qualité des lignes de feuille, par employé et par affaire
-(lignes où la personne est « Employé », lignes notées seulement : même calcul que l'ancien résumé du Profil).
+Rendement > Notes : une ligne par employé, avec des notes **pondérées par le temps passé** sur chaque affaire.
+
+  Pour chaque affaire de la personne :
+    temps   = heures pointées (H_Durée + HS) sur les tâches Production, Contrôle et Reprise (pas « Autre »)
+    part    = temps de l'affaire ÷ temps total de la personne (sur la sélection)
+    notes   = moyenne des Notes de rendement / de qualité de ses lignes de feuille (où elle est « Employé »,
+              lignes notées seulement) ; une affaire avec du temps mais sans note compte pour 0
+  Note finale = Σ (note de l'affaire × part)         (moyenne pondérée par le temps)
+  Une affaire notée mais jamais pointée a un temps nul : elle est montrée dans le détail sans changer la note.
+  Sans aucun temps pointé (anciennes données importées) : moyenne simple des notes de ses affaires (« sans temps pointé »).
+  Du temps mais aucune note d'un type : pas de note de ce type (plutôt qu'un 0 trompeur).
 
 Module « Rendement > Notes » de Paramètres > Autorisation : par défaut chacun ne voit que lui-même ;
 voir d'autres personnes (et exporter) selon le périmètre d'un rôle.
 
-  GET notes/?affaires=&prestations=&projets=&employes=    tableau (employé × affaire), listes des filtres, moyennes
-  GET notes/detail/?employe=&affaire=&prestations=&projets=   détail : par prestation, puis ligne par ligne
-  GET notes/exporter/?…                                    le tableau en Excel
+  GET notes/?affaires=&prestations=&projets=&employes=&page=&page_size=&search=&ordering=&note_rendement=&note_qualite=
+      le tableau (paginé comme les tableaux des feuilles)
+  GET notes/resume/?…      listes des filtres et moyennes de la sélection
+  GET notes/detail/?employe=&…   détail d'une personne : par affaire (temps, part, notes, contribution), puis ligne par ligne
+  GET notes/exporter/?…    le tableau en Excel
 """
 from decimal import Decimal, InvalidOperation
 
@@ -79,41 +90,137 @@ def _notes(ligne, serializer):
     return _nombre(serializer.get_note_rendement(ligne)), _nombre(serializer.get_note_qualite(ligne))
 
 
-def tableau(user, parametres, action='voir', request=None):
+TACHES_TEMPS = ('PRODUCTION', 'CONTROLE', 'REPRISE')
+
+
+def _temps_par_affaire(user, parametres, action, employes_ids):
+    """Minutes pointées (Production, Contrôle, Reprise) par (employé, affaire), et prestations touchées, selon les filtres."""
+    from collections import defaultdict
+
+    from pointages.models import PartPointage
+    parts = PartPointage.objects.filter(pointage__employe_id__in=employes_ids, pointage__tache__type__in=TACHES_TEMPS)
+    for cle, champ in (('affaires', 'description__projet__affaire_id__in'), ('prestations', 'description__projet__prestation_id__in'),
+                       ('projets', 'description__projet_id__in')):
+        if _ids(parametres.get(cle)):
+            parts = parts.filter(**{champ: _ids(parametres.get(cle))})
+    minutes = defaultdict(int)
+    prestations = defaultdict(set)
+    noms = {}
+    for e, a, num, nom, pr, mn, hs in parts.values_list('pointage__employe_id', 'description__projet__affaire_id',
+                                                       'description__projet__affaire__num_affaire', 'description__projet__affaire__nom',
+                                                       'description__projet__prestation_id', 'minutes_normales', 'minutes_hs'):
+        minutes[(e, a)] += (mn or 0) + (hs or 0)
+        prestations[e].add(pr)
+        noms[a] = f'{num} - {nom}' if num else nom
+    return minutes, prestations, noms
+
+
+def calculer(user, parametres, action='voir', request=None):
+    """Une ligne par employé : nombre d'affaires et de prestations, notes pondérées par le temps, détail par affaire."""
     from gsheets.serializers import LigneSerializer
     serializer = LigneSerializer(context={'request': request})
     lignes, options = lignes_visibles(user, parametres, action)
-    groupes, toutes_r, toutes_q = {}, [], []
+    personnes = Employe.objects.filter(q_acces()).filter(q_droit(user, MODULE, action))
+    if _ids(parametres.get('employes')):
+        personnes = personnes.filter(pk__in=_ids(parametres.get('employes')))
+    personnes = {p.pk: p for p in personnes}
+    minutes, prestations_temps, noms_affaires = _temps_par_affaire(user, parametres, action, list(personnes))
+    # Notes par (employé, affaire)
+    notes = {}
     for l in lignes:
         affaire = l.description.projet.affaire
-        g = groupes.setdefault((l.employe_id, affaire.id), {
-            'employe': {'id': l.employe_id, 'identifiant': l.employe.identifiant, 'nom_affiche': l.employe.nom_affiche,
-                        'code_barre': l.employe.code_barre},
-            'affaire': {'id': affaire.id, 'nom': _nom_affaire(affaire)}, 'nb_lignes': 0, 'r': [], 'q': []})
-        g['nb_lignes'] += 1
+        n = notes.setdefault((l.employe_id, affaire.id), {'r': [], 'q': [], 'nb_lignes': 0})
+        n['nb_lignes'] += 1
+        prestations_temps.setdefault(l.employe_id, set()).add(l.description.projet.prestation_id)
+        noms_affaires[affaire.id] = _nom_affaire(affaire)
         r, q = _notes(l, serializer)
         if r is not None:
-            g['r'].append(r)
-            toutes_r.append(r)
+            n['r'].append(r)
         if q is not None:
-            g['q'].append(q)
-            toutes_q.append(q)
-    lignes_tableau = sorted([{
-        'employe': g['employe'], 'affaire': g['affaire'], 'nb_lignes': g['nb_lignes'],
-        'note_rendement': _moyenne(g['r']), 'note_qualite': _moyenne(g['q']),
-        'nb_notes_rendement': len(g['r']), 'nb_notes_qualite': len(g['q']),
-    } for g in groupes.values()], key=lambda x: (x['employe']['identifiant'], x['affaire']['nom']))
-    return {
-        'lignes': lignes_tableau, 'options': options,
-        'moyennes': {'note_rendement': _moyenne(toutes_r), 'note_qualite': _moyenne(toutes_q),
-                     'nb_notes_rendement': len(toutes_r), 'nb_notes_qualite': len(toutes_q), 'nb_lignes': len(lignes)},
-    }
+            n['q'].append(q)
+    resultat = []
+    for e_id, personne in personnes.items():
+        affaires = sorted({a for (e, a) in list(minutes) + list(notes) if e == e_id}, key=lambda a: noms_affaires.get(a, ''))
+        if not affaires:
+            continue
+        total = sum(minutes.get((e_id, a), 0) for a in affaires)
+        details = []
+        note_r = note_q = 0.0
+        for a in affaires:
+            n = notes.get((e_id, a), {'r': [], 'q': [], 'nb_lignes': 0})
+            mr, mq = _moyenne(n['r']), _moyenne(n['q'])
+            part = minutes.get((e_id, a), 0) / total if total else 0
+            cr, cq = (mr or 0) * part, (mq or 0) * part    # sans note : 0
+            note_r += cr
+            note_q += cq
+            details.append({'affaire': {'id': a, 'nom': noms_affaires.get(a, '')}, 'heures': round(minutes.get((e_id, a), 0) / 60, 2),
+                            'part': round(part * 100, 1), 'note_rendement': mr, 'note_qualite': mq,
+                            'contribution_rendement': round(cr, 3), 'contribution_qualite': round(cq, 3),
+                            'nb_lignes': n['nb_lignes'], 'nb_notes_rendement': len(n['r']), 'nb_notes_qualite': len(n['q'])})
+        if total:
+            final_r = round(note_r, 2) if any(d['nb_notes_rendement'] for d in details) else None
+            final_q = round(note_q, 2) if any(d['nb_notes_qualite'] for d in details) else None
+        else:   # sans temps pointé : moyenne simple des notes des affaires
+            final_r = _moyenne([d['note_rendement'] for d in details if d['note_rendement'] is not None])
+            final_q = _moyenne([d['note_qualite'] for d in details if d['note_qualite'] is not None])
+        resultat.append({
+            'id': e_id,
+            'employe': {'id': e_id, 'identifiant': personne.identifiant, 'nom_affiche': personne.nom_affiche, 'code_barre': personne.code_barre},
+            'nb_affaires': len(affaires), 'nb_prestations': len(prestations_temps.get(e_id, set())),
+            'heures': round(total / 60, 2),
+            'note_rendement': final_r, 'note_qualite': final_q, 'sans_temps': not total,
+            'affaires': details,
+        })
+    return resultat, options
+
+
+def _classe(note, filtre):
+    if not filtre:
+        return True
+    if note is None:
+        return filtre == 'aucune'
+    return {'bonne': note >= 4, 'moyenne': 2.5 <= note < 4, 'faible': note < 2.5}.get(filtre, True)
+
+
+def lignes_tableau(user, parametres, action='voir', request=None):
+    lignes, options = calculer(user, parametres, action, request)
+    texte = str(parametres.get('search') or '').strip().lower()
+    if texte:
+        lignes = [l for l in lignes if texte in f"{l['employe']['identifiant']} {l['employe']['nom_affiche']}".lower()]
+    lignes = [l for l in lignes if _classe(l['note_rendement'], parametres.get('note_rendement'))
+              and _classe(l['note_qualite'], parametres.get('note_qualite'))]
+    tri = str(parametres.get('ordering') or 'employe')
+    cle = tri.lstrip('-')
+    valeur = {'employe': lambda l: l['employe']['identifiant'].lower()}.get(cle, lambda l: (l.get(cle) is None, l.get(cle) or 0))
+    lignes.sort(key=valeur, reverse=tri.startswith('-'))
+    return lignes, options
 
 
 class NotesView(APIView):
+    """Le tableau, paginé comme les tableaux des feuilles ({count, results})."""
+
     def get(self, request):
         verifier(request.user, MODULE, 'voir')
-        return Response(tableau(request.user, request.query_params, request=request))
+        lignes, _ = lignes_tableau(request.user, request.query_params, request=request)
+        try:
+            taille = max(1, min(500, int(request.query_params.get('page_size') or 25)))
+            page = max(1, int(request.query_params.get('page') or 1))
+        except ValueError:
+            taille, page = 25, 1
+        return Response({'count': len(lignes), 'results': lignes[(page - 1) * taille: page * taille]})
+
+
+class ResumeNotesView(APIView):
+    """Listes des filtres et moyennes de la sélection (moyenne des notes pondérées des employés affichés)."""
+
+    def get(self, request):
+        verifier(request.user, MODULE, 'voir')
+        lignes, options = lignes_tableau(request.user, request.query_params, request=request)
+        avec_r = [l['note_rendement'] for l in lignes if l['note_rendement'] is not None]
+        avec_q = [l['note_qualite'] for l in lignes if l['note_qualite'] is not None]
+        return Response({'options': options, 'moyennes': {
+            'note_rendement': _moyenne(avec_r), 'note_qualite': _moyenne(avec_q), 'nb_employes': len(lignes),
+            'heures': round(sum(l['heures'] for l in lignes), 2)}})
 
 
 class DetailNotesView(APIView):
@@ -126,11 +233,14 @@ class DetailNotesView(APIView):
         if employe is None:
             return Response({'detail': 'Personne introuvable.'}, status=404)
         verifier(request.user, MODULE, 'voir', employe)
-        parametres = {**request.query_params.dict(), 'employes': str(employe.pk), 'affaires': request.query_params.get('affaire', '')}
+        parametres = {**request.query_params.dict(), 'employes': str(employe.pk)}
+        calcul, _ = calculer(request.user, parametres, request=request)
+        resume = calcul[0] if calcul else None
         lignes, _ = lignes_visibles(request.user, parametres)
         serializer = LigneSerializer(context={'request': request})
         par_prestation, details = {}, []
-        for l in sorted(lignes, key=lambda x: (x.description.projet.prestation.nom, x.description.projet.nom, x.numero)):
+        for l in sorted(lignes, key=lambda x: (_nom_affaire(x.description.projet.affaire), x.description.projet.prestation.nom,
+                                               x.description.projet.nom, x.numero)):
             p = l.description.projet
             r, q = _notes(l, serializer)
             g = par_prestation.setdefault(p.prestation_id, {'prestation': p.prestation.nom, 'unite': p.prestation.unite,
@@ -141,13 +251,16 @@ class DetailNotesView(APIView):
                 g['r'].append(r)
             if q is not None:
                 g['q'].append(q)
-            details.append({'feuille_id': l.feuille_id, 'feuille': l.feuille.nom, 'numero': l.numero, 'prestation': p.prestation.nom,
+            details.append({'feuille_id': l.feuille_id, 'feuille': l.feuille.nom, 'numero': l.numero, 'affaire': _nom_affaire(p.affaire),
+                            'prestation': p.prestation.nom,
                             'projet': p.nom, 'description': l.description.nom, 'quantite': float(l.description.quantite or 0),
                             'unite': p.prestation.unite, 'statut': l.statut.nom if l.statut else None,
                             'statut_couleur': l.statut.couleur if l.statut else None,
                             'note_rendement': r, 'note_qualite': q})
         return Response({
             'employe': {'id': employe.id, 'identifiant': employe.identifiant, 'nom_affiche': employe.nom_affiche},
+            'note_rendement': resume['note_rendement'] if resume else None, 'note_qualite': resume['note_qualite'] if resume else None,
+            'heures': resume['heures'] if resume else 0, 'affaires': resume['affaires'] if resume else [],
             'prestations': [{'prestation': g['prestation'], 'unite': g['unite'], 'nb_lignes': g['nb_lignes'], 'quantite': g['quantite'],
                              'note_rendement': _moyenne(g['r']), 'note_qualite': _moyenne(g['q']),
                              'nb_notes_rendement': len(g['r']), 'nb_notes_qualite': len(g['q'])} for g in par_prestation.values()],
@@ -158,10 +271,13 @@ class DetailNotesView(APIView):
 class ExportNotesView(APIView):
     def get(self, request):
         verifier(request.user, MODULE, 'exporter')
-        donnees = tableau(request.user, request.query_params, 'exporter', request)
+        lignes, _ = lignes_tableau(request.user, request.query_params, 'exporter', request)
         colonnes = [{'cle': c, 'libelle': l} for c, l in (
-            ('employe', 'Employé'), ('affaire', 'Affaire'), ('nb_lignes', 'Lignes'),
-            ('note_rendement', 'Note de rendement moyenne'), ('nb_notes_rendement', 'Lignes notées (rendement)'),
-            ('note_qualite', 'Note de qualité moyenne'), ('nb_notes_qualite', 'Lignes notées (qualité)'))]
-        lignes = [{**l, 'employe': l['employe']['identifiant'], 'affaire': l['affaire']['nom']} for l in donnees['lignes']]
-        return reponse_excel('Notes', colonnes, lignes)
+            ('employe', 'Employé'), ('nb_affaires', 'Affaires'), ('nb_prestations', 'Prestations'), ('heures', 'Temps (h)'),
+            ('note_rendement', 'Note de rendement moyenne (pondérée)'), ('note_qualite', 'Note de qualité moyenne (pondérée)'),
+            ('detail', 'Détail par affaire (part du temps : rendement / qualité)'))]
+        donnees = [{**l, 'employe': l['employe']['identifiant'],
+                    'detail': ' ; '.join(f"{a['affaire']['nom']} {a['part']} % : {a['note_rendement'] if a['note_rendement'] is not None else 0} / "
+                                         f"{a['note_qualite'] if a['note_qualite'] is not None else 0}" for a in l['affaires'])}
+                   for l in lignes]
+        return reponse_excel('Notes', colonnes, donnees)

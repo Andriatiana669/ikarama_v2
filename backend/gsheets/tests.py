@@ -1,5 +1,6 @@
 # backend/gsheets/tests.py
 """Lancer : python manage.py test gsheets"""
+from datetime import date, timedelta
 from decimal import Decimal
 from django.test import TestCase
 
@@ -626,29 +627,49 @@ class MesFeuillesEtProfilTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertIn('PR2', [m['code_barre'] for m in equipe[0]['membres']])
 
     def test_notes_moyennes(self):
-        """Rendement > Notes (ancien résumé du Profil) : même calcul, par employé et par affaire ; chacun voit les siennes."""
+        """Rendement > Notes : une ligne par employé, notes pondérées par le temps passé par affaire."""
         from autorisations.models import AttributionRole, DroitRole, Role
+        from marches.models import Description, Projet, Tache
         feuille = self.creer().data
         Feuille.objects.filter(pk=feuille['id']).update(utiliser_criteres=False)          # note de qualité d'après les reprises
         LigneFeuille.objects.filter(feuille_id=feuille['id']).update(employe=self.moi, temps_prod=Decimal('4'),
                                                                     temps_reprise=Decimal('0.4'))
         notes = self.client.get('/api/rendements/notes/').data
-        self.assertEqual((notes['moyennes']['nb_lignes'], len(notes['lignes'])), (2, 1))
-        ligne = notes['lignes'][0]
-        self.assertEqual((ligne['employe']['code_barre'], ligne['affaire']['nom']), ('PR00001', 'AF-01 - Recensement'))
-        self.assertIsNotNone(ligne['note_rendement'])
-        self.assertEqual(ligne['note_qualite'], 5.0)                                     # reprise 10 % du temps de prod
-        detail = self.client.get('/api/rendements/notes/detail/', {'employe': self.moi.id, 'affaire': self.affaire.id}).data
-        self.assertEqual((detail['prestations'][0]['prestation'], detail['prestations'][0]['quantite'], len(detail['lignes'])),
-                         ('Saisie', 140.0, 2))
-        # Tiana (sans rôle) ne voit que ses propres notes : aucune ici ; ni le détail de PR00001
+        self.assertEqual(notes['count'], 1)
+        ligne = notes['results'][0]
+        self.assertEqual((ligne['employe']['code_barre'], ligne['nb_affaires'], ligne['nb_prestations']), ('PR00001', 1, 1))
+        self.assertTrue(ligne['sans_temps'])                                            # aucun pointage : moyenne simple
+        self.assertEqual(ligne['note_qualite'], 5.0)
+        # Une 2e affaire, pointée 3 h sans note, et 1 h pointée sur la 1re : qualité = 5 × 25 % + 0 × 75 % = 1,25
+        production = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        autre = Affaire.objects.create(nom='Autre', num_affaire='AF-02')
+        autre.membres.add(self.moi)
+        AffairePrestation.objects.create(affaire=autre, prestation=self.prestation)
+        projet = Projet.objects.create(affaire=autre, prestation=self.prestation, nom='P', rendement=self.projet.rendement,
+                                       date_livraison=self.projet.date_livraison)
+        sans_note = Description.objects.create(projet=projet, nom='Sans note', quantite=10)
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        for heure_fin, description in (('09:00', self.d1), ('12:00', sans_note)):
+            debut = '08:00' if description == self.d1 else '09:00'
+            reponse = self.client.post('/api/pointages/', {'date': lundi.isoformat(), 'heure_debut': debut, 'heure_fin': heure_fin,
+                                                           'descriptions': [description.id], 'tache': production.id}, format='json')
+            self.assertEqual(reponse.status_code, 201, reponse.data)
+        ligne = self.client.get('/api/rendements/notes/').data['results'][0]
+        self.assertEqual((ligne['nb_affaires'], ligne['heures'], ligne['sans_temps']), (2, 4.0, False))
+        self.assertEqual(ligne['note_qualite'], 1.25)
+        detail = self.client.get('/api/rendements/notes/detail/', {'employe': self.moi.id}).data
+        parts = {a['affaire']['nom']: (a['part'], a['contribution_qualite']) for a in detail['affaires']}
+        self.assertEqual(parts, {'AF-01 - Recensement': (25.0, 1.25), 'AF-02 - Autre': (75.0, 0.0)})
+        resume = self.client.get('/api/rendements/notes/resume/').data
+        self.assertEqual(resume['moyennes']['nb_employes'], 1)
+        # Tiana (sans rôle) ne voit que ses propres notes : aucune ; ni le détail de PR00001
         tiana = self.client_de('PR2')
-        self.assertEqual(tiana.get('/api/rendements/notes/').data['lignes'], [])
+        self.assertEqual(tiana.get('/api/rendements/notes/').data['count'], 0)
         self.assertEqual(tiana.get('/api/rendements/notes/detail/', {'employe': self.moi.id}).status_code, 403)
         role = Role.objects.create(nom='Notes équipe')
         DroitRole.objects.create(role=role, module='rendement_notes', action='voir', perimetre='TOUS')
         AttributionRole.objects.create(role=role, critere='MATRICULE', employe=self.membre)
-        self.assertEqual(len(tiana.get('/api/rendements/notes/').data['lignes']), 1)      # par un rôle
+        self.assertEqual(tiana.get('/api/rendements/notes/').data['count'], 1)           # par un rôle
         self.assertEqual(self.client.get('/api/rendements/notes/exporter/').status_code, 200)
 
 

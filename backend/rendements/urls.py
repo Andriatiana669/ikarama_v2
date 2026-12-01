@@ -1,7 +1,7 @@
 # backend/rendements/urls.py
 from django.urls import path
 
-from .notes import DetailNotesView, ExportNotesView, NotesView
+from .notes import DetailNotesView, ExportNotesView, NotesView, ResumeNotesView
 
 from .views import (AnalyseView, EvolutionView, ExportEvolutionView, ExportGlobaleView, GlobaleView,
                     ParametresGraphiquesView, ReelObjectifView, ExportReelObjectifView, EvaluationView, ExportEvaluationView, AnalyseEmployesView, ExportAnalyseEmployesView, ExportAnalyseView, OptionsAnalyseView, ParametresView, ReinitialiserParametresView)
@@ -14,6 +14,7 @@ urlpatterns = [
     path('analyse/exporter/', ExportAnalyseView.as_view(), name='rendement-analyse-exporter'),
     path('globale/', GlobaleView.as_view(), name='rendement-globale'),
     path('notes/', NotesView.as_view(), name='rendement-notes'),
+    path('notes/resume/', ResumeNotesView.as_view(), name='rendement-notes-resume'),
     path('notes/detail/', DetailNotesView.as_view(), name='rendement-notes-detail'),
     path('notes/exporter/', ExportNotesView.as_view(), name='rendement-notes-exporter'),
     path('globale/exporter/', ExportGlobaleView.as_view(), name='rendement-globale-exporter'),

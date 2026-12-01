@@ -258,35 +258,56 @@ export const analyseEmployesApi = {
 }
 
 // ------------------------------------------------------------------
-// Rendement > Notes (moyennes des notes, par employé et par affaire)
+// Rendement > Notes : une ligne par employé, notes pondérées par le temps passé par affaire
 // ------------------------------------------------------------------
-export interface LigneNotes {
-  employe: { id: number; identifiant: string; nom_affiche: string; code_barre: string }
+export interface AffaireNotes {
   affaire: { id: number; nom: string }
-  nb_lignes: number
+  heures: number
+  /** Part du temps de la personne (%), Production + Contrôle + Reprise */
+  part: number
   note_rendement: number | null
   note_qualite: number | null
+  /** Note × part (une affaire sans note compte 0) */
+  contribution_rendement: number
+  contribution_qualite: number
+  nb_lignes: number
   nb_notes_rendement: number
   nb_notes_qualite: number
 }
-export interface DonneesNotes {
-  lignes: LigneNotes[]
+export interface LigneNotes {
+  id: number
+  employe: { id: number; identifiant: string; nom_affiche: string; code_barre: string }
+  nb_affaires: number
+  nb_prestations: number
+  heures: number
+  note_rendement: number | null
+  note_qualite: number | null
+  /** Aucun temps pointé : moyenne simple des notes des affaires */
+  sans_temps: boolean
+  affaires: AffaireNotes[]
+}
+export interface ResumeNotes {
   options: { affaires: { id: number; nom: string }[]; prestations: { id: number; nom: string }[]
     projets: { id: number; nom: string; detail: string }[]; employes: { id: number; nom: string }[] }
-  moyennes: { note_rendement: number | null; note_qualite: number | null; nb_notes_rendement: number; nb_notes_qualite: number; nb_lignes: number }
+  moyennes: { note_rendement: number | null; note_qualite: number | null; nb_employes: number; heures: number }
 }
 export interface DetailNotes {
   employe: { id: number; identifiant: string; nom_affiche: string }
-  prestations: { prestation: string; unite: string; nb_lignes: number; quantite: number; note_rendement: number | null
-    note_qualite: number | null; nb_notes_rendement: number; nb_notes_qualite: number }[]
-  lignes: { feuille_id: number; feuille: string; numero: number; prestation: string; projet: string; description: string
+  note_rendement: number | null
+  note_qualite: number | null
+  heures: number
+  affaires: AffaireNotes[]
+  lignes: { feuille_id: number; feuille: string; numero: number; affaire: string; prestation: string; projet: string; description: string
     quantite: number; unite: string; statut: string | null; statut_couleur: string | null; note_rendement: number | null; note_qualite: number | null }[]
 }
 export const notesApi = {
-  charger: async (filtres: Record<string, string>): Promise<DonneesNotes> => (await apiClient.get('/rendements/notes/', { params: filtres })).data,
+  /** Le tableau (paginé comme les tableaux des feuilles) */
+  lister: async (params?: Record<string, unknown>): Promise<import('@/types').Page<LigneNotes>> =>
+    (await apiClient.get('/rendements/notes/', { params })).data,
+  resume: async (filtres: Record<string, string>): Promise<ResumeNotes> => (await apiClient.get('/rendements/notes/resume/', { params: filtres })).data,
   detail: async (params: Record<string, string | number>): Promise<DetailNotes> => (await apiClient.get('/rendements/notes/detail/', { params })).data,
-  exporter: async (filtres: Record<string, string>) => {
-    const { data } = await apiClient.get('/rendements/notes/exporter/', { params: filtres, responseType: 'blob' })
+  exporter: async (params: Record<string, unknown>) => {
+    const { data } = await apiClient.get('/rendements/notes/exporter/', { params, responseType: 'blob' })
     telecharger(data, 'Notes.xlsx')
   },
 }

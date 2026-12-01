@@ -109,8 +109,10 @@ montre les jours ouvrables des 14 prochains jours sans rien de pointé ni de pla
 
 ## Les notes de l'équipe
 
-**Rendement > Notes** : notes de rendement et de qualité moyennes par employé et par affaire, avec les filtres
-Affaires, Prestations, Projets / Communes et Liste des employés, l'œil pour le détail, et l'export Excel. Par défaut,
+**Rendement > Notes** : une ligne par employé (nombre d'affaires et de prestations), avec des notes de rendement et
+de qualité **pondérées par le temps passé** sur chaque affaire (Production, Contrôle, Reprise ; une affaire pointée
+sans note compte pour 0). Filtres Affaires, Prestations, Projets / Communes et Liste des employés à gauche ; tableau
+comme celui des feuilles (filtres par classe de note, colonnes, recherche, pagination, export) ; l'œil détaille le calcul. Par défaut,
 chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendement > Notes »).
 
 ## Le Rendement
