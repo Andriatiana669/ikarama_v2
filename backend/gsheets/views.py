@@ -289,6 +289,9 @@ class LigneViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, mixins.List
         ligne = self.get_queryset().filter(feuille=feuille, numero=numero).first()
         if ligne is None:
             raise serializers.ValidationError({'numero': f'Aucune ligne n°{numero} dans cette feuille.'})
+        if ligne.description_id:
+            from marches.livrable import verifier_non_verrouille
+            verifier_non_verrouille([ligne.description.projet])   # Paramètres > Livrable
         libelle = f"Ligne {numero} – {LigneSerializer(ligne, context=self.get_serializer_context()).get_marche(ligne).get('description')}"
 
         changements = {}

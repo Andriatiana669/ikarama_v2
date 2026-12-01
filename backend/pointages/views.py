@@ -200,6 +200,8 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
                 .distinct())
 
     def perform_destroy(self, instance):
+        from marches.livrable import verifier_non_verrouille
+        verifier_non_verrouille({part.description.projet for part in instance.parts.select_related('description__projet')})
         supprimer_pointage(instance)
 
     @action(detail=False, methods=['get'])
@@ -278,6 +280,8 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
 
         from autorisations.droits import peut_sur
         quantite_modifiable = peut_sur(request.user, 'pointages_quantite', 'modifier', affaire)
+        from marches.livrable import projets_verrouilles
+        verrouilles = projets_verrouilles(Projet.objects.filter(affaire=affaire))
         projets = (Projet.objects.filter(affaire=affaire).select_related('prestation').order_by('ordre', 'id')
                    .prefetch_related(Prefetch('descriptions', queryset=Description.objects.order_by('ordre', 'id'))))
         par_prestation = {}
@@ -287,6 +291,7 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
                 'id': projet.id, 'nom': projet.nom,
                 # Report DT : Quantité = Quantité linéaire × Surface ÷ Linéaire total
                 'surface_m2': str(projet.surface_m2) if projet.surface_m2 is not None else None,
+                'verrouille': projet.pk in verrouilles,   # Paramètres > Livrable
                 'lineaire_total': str(sum((d.quantite_lineaire for d in descriptions_projet if d.quantite_lineaire is not None), 0)),
                 'descriptions': [{
                     'id': d.id, 'nom': d.nom, 'quantite': str(d.quantite) if d.quantite is not None else None,

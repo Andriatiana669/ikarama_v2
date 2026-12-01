@@ -358,6 +358,8 @@ export interface LigneFeuille {
   notes: Record<string, string | null>
   /** Employé, Statut, Avancement, Commentaires, Contrôleur, Employé reprise (responsables et membres) */
   peut_modifier: boolean
+  /** Paramètres > Livrable : ligne d'un projet entièrement livré (lecture seule) */
+  verrouille_livre?: boolean
   /** Nombre de reprises et critères (responsables) */
   peut_saisir_controle: boolean
   /** Temps Estimatif en heures (Quantité ÷ Rendement objectif × heures par jour) */
@@ -466,6 +468,8 @@ export interface InfosLigne {
   unite: string
   /** Feuille(s) qui reçoivent le temps ; vide si aucune description n'est dans une feuille */
   feuille: string | null
+  /** Paramètres > Livrable : projet entièrement livré, verrouillé */
+  verrouille?: boolean
 }
 
 /** Une description pointée et sa part du temps */
@@ -536,6 +540,8 @@ export interface ArborescenceAffaire {
       nom: string
       surface_m2?: string | null
       lineaire_total?: string | null
+      /** Paramètres > Livrable : projet entièrement livré, verrouillé */
+      verrouille?: boolean
       /** quantite_modifiable : droit « Pointages > Quantité des descriptions » sur l'affaire */
       descriptions: { id: Identifiant; nom: string; quantite: string | null; quantite_modifiable?: boolean
         /** Report DT : quantité linéaire (ML) ; la Quantité en est calculée */

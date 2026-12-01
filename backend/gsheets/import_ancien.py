@@ -156,6 +156,11 @@ class ImportAncienViewSet(ImportExcelMixin, viewsets.GenericViewSet):
                                            date_livraison=livraison, cree_par=utilisateur)
             cree.append('projet')
 
+        # Paramètres > Livrable : un projet entièrement livré ne se modifie plus
+        if 'projet' not in cree:
+            from marches.livrable import verifier_non_verrouille
+            verifier_non_verrouille([projet])
+
         # Report DT : surface du projet et quantité linéaire de la description (arrondies à 2 décimales)
         from marches.report_dt import arrondir, recalculer
 

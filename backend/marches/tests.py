@@ -423,3 +423,56 @@ class ReportDtTests(AuthentifieMixin, TestCase):
         LigneFeuille.objects.filter(description_id=d['id']).update(statut=b)
         self.assertEqual(controle()['nombre'], 0)
         self.assertIsNotNone(a)
+
+
+class LivrableTests(AuthentifieMixin, TestCase):
+    """Paramètres > Livrable : projet entièrement livré = verrouillé (pointages et feuilles) ; débloquer / rebloquer."""
+
+    def test_verrou_et_deblocage(self):
+        from datetime import date, timedelta
+
+        from autorisations.models import AttributionRole, DroitRole, Role
+        from gsheets.models import Feuille, LigneFeuille, PerimetreFeuille
+        from gsheets.services import synchroniser
+        from marches.models import (Affaire, AffairePrestation, Description, JournalLivrable, Prestation, Projet,
+                                    RendementObjectif, Statut, Tache)
+        self.client.get('/api/auth/moi/')
+        moi = Employe.objects.get(code_barre='PR00001')
+        prestation = Prestation.objects.create(nom='Saisie', unite='fiches')
+        objectif = RendementObjectif.objects.create(prestation=prestation, valeur=100)
+        affaire = Affaire.objects.create(nom='Recensement')
+        affaire.membres.add(moi)
+        affaire.responsables.add(moi)
+        AffairePrestation.objects.create(affaire=affaire, prestation=prestation)
+        projet = Projet.objects.create(affaire=affaire, prestation=prestation, nom='Commune 1', rendement=objectif, date_livraison=date(2026, 12, 31))
+        d = Description.objects.create(projet=projet, nom='Ménages', quantite=100)
+        feuille = Feuille.objects.create(nom='Suivi', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille, affaire=affaire, prestation=prestation)
+        synchroniser(feuille)
+        tache = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        pointer = lambda debut, fin: self.client.post('/api/pointages/', {'date': lundi.isoformat(), 'heure_debut': debut, 'heure_fin': fin,
+                                                                          'descriptions': [d.id], 'tache': tache.id}, format='json')
+        self.assertEqual(pointer('08:00', '09:00').status_code, 201)
+        livre = Statut.objects.create(nom='Livré', active_note_rendement=True)
+        LigneFeuille.objects.filter(description=d).update(statut=livre)          # projet entièrement livré
+        reponse = pointer('09:00', '10:00')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('livré', str(reponse.data))
+        ligne = LigneFeuille.objects.get(description=d)
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{ligne.id}/', {'avancement': 50}, format='json').status_code, 400)
+        self.assertFalse(self.client.get(f'/api/gsheets/lignes/{ligne.id}/').data['peut_modifier'])
+        # La page Livrable : réservée (module) ; puis débloquer par un rôle
+        self.assertEqual(self.client.get('/api/marches/livrables/').status_code, 403)
+        role = Role.objects.create(nom='Livrables')
+        for action in ('voir', 'modifier'):
+            DroitRole.objects.create(role=role, module='parametres_livrable', action=action, perimetre='TOUTES')
+        AttributionRole.objects.create(role=role, critere='MATRICULE', employe=moi)
+        liste = self.client.get('/api/marches/livrables/').data
+        self.assertEqual((liste[0]['projet'], liste[0]['verrouille'], liste[0]['modifiable']), ('Commune 1', True, True))
+        self.client.post(f'/api/marches/livrables/{projet.id}/debloquer/', {'motif': 'Correction demandée'}, format='json')
+        self.assertEqual(pointer('09:00', '10:00').status_code, 201)            # débloqué : on peut pointer
+        self.client.post(f'/api/marches/livrables/{projet.id}/rebloquer/')
+        self.assertEqual(pointer('10:00', '11:00').status_code, 400)            # rebloqué
+        self.assertEqual(list(JournalLivrable.objects.values_list('action', flat=True)), ['REBLOQUER', 'DEBLOQUER'])
+        self.assertEqual(self.client.get('/api/marches/livrables/journal/').data[1]['motif'], 'Correction demandée')

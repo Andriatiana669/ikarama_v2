@@ -288,7 +288,9 @@ export interface LigneNotes {
 }
 export interface ResumeNotes {
   options: { affaires: { id: number; nom: string }[]; prestations: { id: number; nom: string }[]
-    projets: { id: number; nom: string; detail: string }[]; employes: { id: number; nom: string }[] }
+    projets: { id: number; nom: string; detail: string }[]; employes: { id: number; nom: string }[]
+    /** Mois (« AAAA-MM ») des Dates de début des lignes */
+    mois: string[] }
   moyennes: { note_rendement: number | null; note_qualite: number | null; nb_employes: number; heures: number }
 }
 export interface DetailNotes {

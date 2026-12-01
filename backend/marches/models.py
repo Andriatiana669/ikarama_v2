@@ -226,6 +226,9 @@ class Projet(Ordonnable, Horodatage):
     # Report DT : surface du projet (m²) ; le linéaire total est la somme des quantités linéaires de ses descriptions
     surface_m2 = models.DecimalField('surface (m²)', max_digits=14, decimal_places=2, null=True, blank=True)
 
+    # Paramètres > Livrable : un projet entièrement livré est verrouillé ; débloqué ici par exception
+    livrable_debloque = models.BooleanField('débloqué (livrable)', default=False)
+
     class Meta:
         ordering = ['ordre', 'id']
         verbose_name = 'Projet / Commune'
@@ -324,3 +327,19 @@ class ConfigurationResponsables(models.Model):
         super().save(*args, **kwargs)
         if self.par_defaut:   # une seule configuration par défaut
             ConfigurationResponsables.objects.exclude(pk=self.pk).filter(par_defaut=True).update(par_defaut=False)
+
+
+
+class JournalLivrable(models.Model):
+    """Paramètres > Livrable : qui a débloqué ou rebloqué un projet livré, et quand."""
+    DEBLOQUER, REBLOQUER = 'DEBLOQUER', 'REBLOQUER'
+    projet = models.ForeignKey(Projet, on_delete=models.CASCADE, related_name='journal_livrable')
+    action = models.CharField(max_length=10, choices=[(DEBLOQUER, 'Débloqué'), (REBLOQUER, 'Rebloqué')])
+    auteur = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    date = models.DateTimeField(auto_now_add=True)
+    motif = models.CharField(max_length=300, blank=True, default='')
+
+    class Meta:
+        verbose_name = 'Journal des livrables'
+        verbose_name_plural = 'Journal des livrables'
+        ordering = ['-date', '-id']

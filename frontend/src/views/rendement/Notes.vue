@@ -22,8 +22,15 @@ import UiModale from '@/components/ui/UiModale.vue'
 
 const toast = useToast()
 const choix = reactive({ affaires: [] as (number | string)[], prestations: [] as (number | string)[], projets: [] as (number | string)[],
-  employes: [] as (number | string)[] })
-const filtres = computed(() => Object.fromEntries(Object.entries(choix).map(([k, v]) => [k, v.join(',')])))
+  employes: [] as (number | string)[], mois: [] as (number | string)[] })
+// Période : Du… Au… (Date de début des lignes) ; le temps pointé suit la même période
+const periode = reactive({ debut: '', fin: '' })
+const filtres = computed<Record<string, string>>(() => ({
+  ...Object.fromEntries(Object.entries(choix).map(([k, v]) => [k, v.join(',')])),
+  debut: periode.debut, fin: periode.fin,
+}))
+const NOMS_MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const optionsMois = computed(() => (resume.value?.options.mois ?? []).map((m) => ({ id: m, nom: `${NOMS_MOIS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` })))
 const resume = ref<ResumeNotes | null>(null)
 const tableau = ref<{ recharger: () => void } | null>(null)
 
@@ -34,6 +41,7 @@ async function chargerResume() {
     const garder = (liste: (number | string)[], options: { id: number }[]) => liste.filter((id) => options.some((x) => x.id === id))
     if (choix.prestations.some((id) => !o.prestations.some((x) => x.id === id))) choix.prestations = garder(choix.prestations, o.prestations)
     if (choix.projets.some((id) => !o.projets.some((x) => x.id === id))) choix.projets = garder(choix.projets, o.projets)
+    if (choix.mois.some((m) => !o.mois.includes(String(m)))) choix.mois = choix.mois.filter((m) => o.mois.includes(String(m)))
   } catch (e) {
     toast.erreur(e)
   }
@@ -79,7 +87,8 @@ async function ouvrirDetail(l: LigneNotes) {
   detailOuvert.value = true
   try {
     detail.value = await notesApi.detail({ employe: l.employe.id, affaires: filtres.value.affaires ?? '',
-      prestations: filtres.value.prestations ?? '', projets: filtres.value.projets ?? '' })
+      prestations: filtres.value.prestations ?? '', projets: filtres.value.projets ?? '',
+      mois: filtres.value.mois ?? '', debut: periode.debut, fin: periode.fin })
   } catch (e) {
     toast.erreur(e)
   }
@@ -99,6 +108,13 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
 
     <div class="disposition">
       <aside class="filtres">
+        <section class="carte periode" aria-label="Date de début">
+          <p class="titre-periode">Date de début</p>
+          <label class="mini"><span>Du</span><input v-model="periode.debut" class="saisie" type="date" /></label>
+          <label class="mini"><span>Au</span><input v-model="periode.fin" class="saisie" type="date" /></label>
+          <button v-if="periode.debut || periode.fin" type="button" class="lien" @click="periode.debut = periode.fin = ''">Effacer la période</button>
+        </section>
+        <ListeCases v-model="choix.mois" titre="Mois Année" :options="optionsMois" aide="Mois de la Date de début ; aucun coché : tous." />
         <ListeCases v-model="choix.affaires" titre="Affaires" :options="resume?.options.affaires ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.prestations" titre="Prestations" :options="resume?.options.prestations ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.projets" titre="Projets / Communes" :options="resume?.options.projets ?? []" aide="Aucun coché : tous." />
@@ -210,6 +226,10 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
 .ligne-titre { margin-bottom: var(--e4); }
 .disposition { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--e4); align-items: start; }
 .filtres { display: flex; flex-direction: column; gap: var(--e3); }
+.periode { display: flex; flex-direction: column; gap: var(--e2); padding: var(--e3); }
+.titre-periode { padding: 8px; border-radius: var(--rayon); background: var(--marine); color: #fff; text-align: center; font-size: var(--taille-s); font-weight: 600; }
+.mini { display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: var(--e2); font-size: var(--taille-s); color: var(--texte-doux); }
+.lien { align-self: flex-start; border: none; background: none; color: var(--rouge); font-size: var(--taille-xs); font-weight: 700; cursor: pointer; }
 .centre { display: flex; flex-direction: column; gap: var(--e3); min-width: 0; }
 .indicateurs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--e3); }
 .indicateur { display: flex; flex-direction: column; gap: 2px; padding: var(--e3) var(--e4); border: 1px solid var(--bordure); border-left: 4px solid var(--bordure-forte);

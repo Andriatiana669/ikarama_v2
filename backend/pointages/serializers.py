@@ -60,6 +60,13 @@ class PointageSerializer(serializers.ModelSerializer):
             'feuille': p.ligne.feuille.nom if p.ligne else None, 'numero_ligne': p.ligne.numero if p.ligne else None,
         } for p in self._parts(obj)]
 
+    def _verrouilles(self):
+        """Projets verrouillés (Paramètres > Livrable), calculés une fois par réponse."""
+        if '_verrouilles' not in self.context:
+            from marches.livrable import projets_verrouilles
+            self.context['_verrouilles'] = projets_verrouilles()
+        return self.context['_verrouilles']
+
     def get_marche(self, obj):
         """Colonnes reprises du Marché (une seule description, ou plusieurs du même projet)."""
         parts = self._parts(obj)
@@ -76,6 +83,7 @@ class PointageSerializer(serializers.ModelSerializer):
             'description': ', '.join(p.description.nom for p in parts),
             'quantite': texte_decimal(sum(quantites)) if all(q is not None for q in quantites) else None,
             'unite': projet.prestation.unite,
+            'verrouille': projet.pk in self._verrouilles(),
             'feuille': ', '.join(feuilles) or None,
         }
 
@@ -92,6 +100,12 @@ class PointageSerializer(serializers.ModelSerializer):
         moi = self._moi()
         if moi is None:
             raise serializers.ValidationError('Votre compte n’est relié à aucune fiche employé.')
+        # Paramètres > Livrable : pas de pointage sur un projet entièrement livré (ni avant, ni après la modification)
+        from marches.livrable import verifier_non_verrouille
+        projets = {d.projet for d in (donnees.get('descriptions') or [])}
+        if instance is not None:
+            projets |= {part.description.projet for part in instance.parts.select_related('description__projet')}
+        verifier_non_verrouille(projets)
         if 'descriptions' in donnees or 'tache' in donnees:
             descriptions = donnees.get('descriptions') if 'descriptions' in donnees else \
                 [p.description for p in instance.parts.select_related('description')]

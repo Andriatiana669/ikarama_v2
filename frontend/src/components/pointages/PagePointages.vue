@@ -252,9 +252,13 @@ const totalMinutes = computed(() => (resume.value ? resume.value.minutes_normale
             </tr>
             <tr v-for="p in jour.liste" :key="p.id">
               <td class="col-action">
+                <span v-if="p.marche?.verrouille" class="verrou-livre" title="Projet livré : verrouillé (Paramètres > Livrable)">
+                  <i class="bi bi-lock-fill" aria-hidden="true" /> Livré</span>
+                <template v-else>
                 <UiBouton v-if="!tous || auth.peut('modifier', 'pointages_suivi')" variante="fantome" icone="pencil" petit icone-seule @click="ouvrir(p)">Modifier</UiBouton>
                 <UiBouton v-if="!tous || auth.peut('modifier', 'pointages_suivi')" variante="fantome" icone="copy" petit icone-seule @click="dupliquer(p)">Dupliquer</UiBouton>
                 <UiBouton v-if="!tous || auth.peut('supprimer', 'pointages_suivi')" variante="fantome" icone="trash" petit icone-seule @click="supprimer(p)">Supprimer</UiBouton>
+                </template>
               </td>
               <td v-if="visible('employe')"><UiEmploye :employe="p.employe_details" sans-matricule /></td>
               <td v-if="visible('heure_debut')" class="heure">{{ formatHeure(p.heure_debut) }}</td>
@@ -315,6 +319,7 @@ const totalMinutes = computed(() => (resume.value ? resume.value.minutes_normale
 </template>
 
 <style scoped>
+.verrou-livre { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--marine-pale); color: var(--marine); font-size: var(--taille-xs); font-weight: 700; white-space: nowrap; }
 .page-large { max-width: none; }
 .fil { display: flex; align-items: center; gap: var(--e2); font-size: var(--taille-l); }
 .fil .bi { font-size: 0.8rem; color: var(--texte-leger); }

@@ -15,7 +15,9 @@ Rendement > Notes : une ligne par employé, avec des notes **pondérées par le 
 Module « Rendement > Notes » de Paramètres > Autorisation : par défaut chacun ne voit que lui-même ;
 voir d'autres personnes (et exporter) selon le périmètre d'un rôle.
 
-  GET notes/?affaires=&prestations=&projets=&employes=&page=&page_size=&search=&ordering=&note_rendement=&note_qualite=
+  Filtres de période : debut / fin (Date de début des lignes) et mois=AAAA-MM,… ; le temps pointé suit la même
+  période (date du pointage).
+  GET notes/?affaires=&prestations=&projets=&employes=&debut=&fin=&mois=&page=&page_size=&search=&ordering=&note_rendement=&note_qualite=
       le tableau (paginé comme les tableaux des feuilles)
   GET notes/resume/?…      listes des filtres et moyennes de la sélection
   GET notes/detail/?employe=&…   détail d'une personne : par affaire (temps, part, notes, contribution), puis ligne par ligne
@@ -54,6 +56,24 @@ def _nom_affaire(a):
     return f'{a.num_affaire} - {a.nom}' if a.num_affaire else a.nom
 
 
+def periode(parametres):
+    """Filtres de période : Du… Au… (Date de début) et mois cochés (« AAAA-MM »)."""
+    from datetime import date as Date
+    def lire(cle):
+        try:
+            return Date.fromisoformat(str(parametres.get(cle) or ''))
+        except ValueError:
+            return None
+    mois = {m for m in str(parametres.get('mois') or '').split(',') if len(m) == 7}
+    return lire('debut'), lire('fin'), mois
+
+
+def dans_periode(jour, debut, fin, mois):
+    if jour is None:
+        return not (debut or fin or mois)
+    return (not debut or jour >= debut) and (not fin or jour <= fin) and (not mois or jour.strftime('%Y-%m') in mois)
+
+
 def lignes_visibles(user, parametres, action='voir'):
     """Lignes notables des personnes du périmètre, et les listes proposées dans les filtres."""
     personnes = Employe.objects.filter(q_acces()).filter(q_droit(user, MODULE, action))
@@ -73,8 +93,13 @@ def lignes_visibles(user, parametres, action='voir'):
             if not prestations or p.prestation_id in prestations:
                 options['projets'][p.id] = (p.nom, p.prestation.nom)
         options['employes'][l.employe_id] = l.employe.identifiant
+    # Période : Date de début des lignes ; mois proposés = ceux des lignes visibles (avant le choix des mois)
+    debut, fin, mois = periode(parametres)
+    options['mois'] = sorted({l.date_debut.strftime('%Y-%m') for l in toutes
+                              if l.date_debut and dans_periode(l.date_debut, debut, fin, set())}, reverse=True)
     retenues = [l for l in toutes
-                if (not affaires or l.description.projet.affaire_id in affaires)
+                if dans_periode(l.date_debut, debut, fin, mois)
+                and (not affaires or l.description.projet.affaire_id in affaires)
                 and (not prestations or l.description.projet.prestation_id in prestations)
                 and (not projets or l.description.projet_id in projets)
                 and (not employes or l.employe_id in employes)]
@@ -83,6 +108,7 @@ def lignes_visibles(user, parametres, action='voir'):
         'prestations': sorted([{'id': k, 'nom': v} for k, v in options['prestations'].items()], key=lambda x: x['nom']),
         'projets': sorted([{'id': k, 'nom': n, 'detail': d} for k, (n, d) in options['projets'].items()], key=lambda x: (x['nom'], x['detail'])),
         'employes': sorted([{'id': k, 'nom': v} for k, v in options['employes'].items()], key=lambda x: x['nom']),
+        'mois': options['mois'],
     }
 
 
@@ -99,6 +125,19 @@ def _temps_par_affaire(user, parametres, action, employes_ids):
 
     from pointages.models import PartPointage
     parts = PartPointage.objects.filter(pointage__employe_id__in=employes_ids, pointage__tache__type__in=TACHES_TEMPS)
+    # Même période que les notes : date du pointage dans Du… Au… et dans les mois cochés
+    debut, fin, mois = periode(parametres)
+    if debut:
+        parts = parts.filter(pointage__date__gte=debut)
+    if fin:
+        parts = parts.filter(pointage__date__lte=fin)
+    if mois:
+        from django.db.models import Q
+        filtre_mois = Q(pk__in=[])
+        for m in mois:
+            annee, numero = m.split('-')
+            filtre_mois |= Q(pointage__date__year=int(annee), pointage__date__month=int(numero))
+        parts = parts.filter(filtre_mois)
     for cle, champ in (('affaires', 'description__projet__affaire_id__in'), ('prestations', 'description__projet__prestation_id__in'),
                        ('projets', 'description__projet_id__in')):
         if _ids(parametres.get(cle)):

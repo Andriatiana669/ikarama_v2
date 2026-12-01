@@ -131,6 +131,8 @@ const nomsProjets = computed(() => {
   tousLesProjets.value.forEach((p) => vus.has(cle(p.nom)) || vus.set(cle(p.nom), p.nom))
   return [...vus.values()]
 })
+// Paramètres > Livrable : un nom dont tous les projets sont verrouillés est grisé
+const nomVerrouille = (nom: string) => tousLesProjets.value.filter((p) => cle(p.nom) === cle(nom)).every((p) => p.verrouille)
 const projetsDuNom = computed(() => (nomProjet.value ? tousLesProjets.value.filter((p) => cle(p.nom) === cle(nomProjet.value!)) : []))
 const prestationsDuProjet = computed(() => prestations.value.filter((pr) => projetsDuNom.value.some((p) => p.prestation_id === pr.id)))
 const prestationChoisie = computed(() => prestations.value.find((p) => p.id === prestation.value) ?? null)
@@ -155,7 +157,8 @@ watch(affaire, async (id) => {
 })
 watch(nomProjet, () => {
   if (initialisation) return
-  prestation.value = seul(prestationsDuProjet.value)
+  const ouvertes = prestationsDuProjet.value.filter((pr) => !projetsDuNom.value.find((x) => x.prestation_id === pr.id)?.verrouille)
+  prestation.value = seul(ouvertes)
   projet.value = prestation.value ? projetsDuNom.value.find((p) => p.prestation_id === prestation.value)?.id ?? null : null
 })
 watch(prestation, (id) => {
@@ -352,14 +355,15 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
           :aide="affaire && !chargementArbre && !nomsProjets.length ? 'Aucun projet / commune pour cette affaire.' : undefined">
           <select :id="id" v-model="nomProjet" class="saisie" :disabled="!nomsProjets.length">
             <option :value="null" disabled>{{ chargementArbre ? 'Chargement…' : 'Choisir' }}</option>
-            <option v-for="n in nomsProjets" :key="n" :value="n">{{ n }}</option>
+            <option v-for="n in nomsProjets" :key="n" :value="n" :disabled="nomVerrouille(n)">{{ n }}{{ nomVerrouille(n) ? ' — Livré : verrouillé' : '' }}</option>
           </select>
         </UiChamp>
         <UiChamp v-slot="{ id }" libelle="Prestation" requis :erreur="premier('prestation')"
           :aide="nomProjet && prestationsDuProjet.length === 1 ? 'Remplie automatiquement : une seule prestation pour ce projet / cette commune.' : undefined">
           <select :id="id" v-model="prestation" class="saisie" :disabled="!prestationsDuProjet.length">
             <option :value="null" disabled>{{ nomProjet ? 'Choisir' : 'Choisissez d’abord le projet / la commune' }}</option>
-            <option v-for="p in prestationsDuProjet" :key="p.id" :value="p.id">{{ p.nom }}</option>
+            <option v-for="p in prestationsDuProjet" :key="p.id" :value="p.id"
+              :disabled="projetsDuNom.find((x) => x.prestation_id === p.id)?.verrouille">{{ p.nom }}{{ projetsDuNom.find((x) => x.prestation_id === p.id)?.verrouille ? ' — Livré : verrouillé' : '' }}</option>
           </select>
         </UiChamp>
       </div>

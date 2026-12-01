@@ -72,3 +72,23 @@ export interface ConfigurationResponsables {
   modifie_le?: string
 }
 export const configurationsResponsablesApi = creerRessource<ConfigurationResponsables>('/marches/configurations-responsables/')
+
+// Paramètres > Livrable : projets entièrement livrés (verrouillés), débloquer / rebloquer
+export interface ProjetLivre {
+  id: Identifiant
+  projet: string
+  affaire: string
+  prestation: string
+  nb_descriptions: number
+  date_livraison: string | null
+  verrouille: boolean
+  modifiable: boolean
+  derniere_action: { action: string; auteur: string; date: string; motif: string } | null
+}
+export const livrablesApi = {
+  lister: async (params: { recherche?: string; etat?: string }): Promise<ProjetLivre[]> => (await apiClient.get('/marches/livrables/', { params })).data,
+  debloquer: async (id: Identifiant, motif: string) => (await apiClient.post(`/marches/livrables/${id}/debloquer/`, { motif })).data,
+  rebloquer: async (id: Identifiant) => (await apiClient.post(`/marches/livrables/${id}/rebloquer/`)).data,
+  journal: async (): Promise<{ date: string; action: string; projet: string; affaire: string; auteur: string; motif: string }[]> =>
+    (await apiClient.get('/marches/livrables/journal/')).data,
+}

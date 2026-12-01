@@ -47,6 +47,11 @@ const routes: RouteRecordRaw[] = [
     meta: { titre: 'Accueil' },
   },
   {
+    path: '/parametres/livrable',
+    component: () => import('@/views/parametres/Livrable.vue'),
+    meta: { titre: 'Livrable', section: 'Paramètres', module: 'parametres_livrable' },
+  },
+  {
     path: '/parametres/verification-droits',
     component: () => import('@/views/parametres/VerificationDroits.vue'),
     meta: { titre: 'Vérification des droits', section: 'Paramètres', administrateur: true },

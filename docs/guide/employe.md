@@ -20,6 +20,10 @@ L'accueil résume votre situation :
 
 ## Pointer son temps
 
+Un projet / une commune **livré** est verrouillé : il apparaît grisé (« Livré : verrouillé ») dans le formulaire, et
+ses pointages affichent un cadenas « Livré » à la place des boutons. Dans les feuilles, ses lignes portent un cadenas
+et ne se modifient plus. Pour une correction, demandez un déblocage (Paramètres > Livrable).
+
 Sur chaque ligne de pointage : le **crayon** (modifier), la **copie** (**Dupliquer** : un nouveau pointage prérempli,
 même date et mêmes heures, à changer avant d'enregistrer) et la **poubelle** (supprimer). (Pointages > Mon temps)
 
@@ -105,7 +109,9 @@ sur chaque affaire (heures pointées en Production, Contrôle et Reprise) :
 - sans aucun temps pointé (anciennes données), c'est la moyenne simple de vos affaires.
 
 Le tableau (comme celui des feuilles : filtres, colonnes, recherche, pagination, export) donne le nombre d'affaires et
-de prestations ; l'**œil** affiche le calcul affaire par affaire (temps, part, note, contribution), puis chaque ligne.
+de prestations ; l'**œil** affiche le calcul affaire par affaire (temps, part, note, contribution), puis chaque ligne. Les filtres **Date de début**
+(Du… Au…) et **Mois Année** (plusieurs mois possibles) portent sur la Date de début des lignes ; le temps pointé suit la
+même période.
 Sans rôle particulier, vous ne voyez que vos propres notes.
 
 ## Planning Projet

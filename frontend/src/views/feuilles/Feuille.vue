@@ -328,6 +328,8 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
         <template #cellule-numero="{ ligne }">
           <span class="numero">
             {{ ligne.numero }}
+            <i v-if="ligne.verrouille_livre" class="bi bi-lock-fill cadenas-livre" title="Projet livré : ligne verrouillée (Paramètres > Livrable)"
+              aria-label="Projet livré : ligne verrouillée" />
             <span v-for="p in suivi.occupantsLigne(ligne.id)" :key="p.employe.id" class="present" :title="`${p.employe.identifiant} modifie cette ligne`">
               <UiAvatar :nom="p.employe.nom_affiche" :matricule="p.employe.code_barre" />
             </span>
@@ -457,6 +459,7 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
 </template>
 
 <style scoped>
+.cadenas-livre { margin-left: 2px; color: var(--marine); font-size: 0.75rem; }
 .page-large { max-width: none; }
 .infos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--e3); margin-bottom: var(--e4); align-items: start; }
 .titre-bloc { text-transform: uppercase; letter-spacing: 0.04em; font-size: var(--taille-xs); font-weight: 700; color: var(--texte-doux); }

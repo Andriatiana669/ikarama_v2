@@ -230,6 +230,8 @@ class LigneSerializer(serializers.ModelSerializer):
                                           write_only=True, required=False)
     retiree = serializers.BooleanField(read_only=True)
     peut_modifier = serializers.SerializerMethodField()
+    # Paramètres > Livrable : ligne d'un projet entièrement livré, en lecture seule
+    verrouille_livre = serializers.SerializerMethodField()
     peut_saisir_controle = serializers.SerializerMethodField()
     colonnes_verrouillees = serializers.SerializerMethodField()
     temps_estimatif = serializers.SerializerMethodField()
@@ -252,7 +254,7 @@ class LigneSerializer(serializers.ModelSerializer):
                   'statut_controle', 'statut_controle_details',
                   'avancement', 'commentaires', 'commentaires_controle', 'commentaires_reprise', 'nb_reprises',
                   'notes', 'notes_saisies',
-                  'peut_modifier', 'peut_saisir_controle', 'colonnes_verrouillees',
+                  'peut_modifier', 'verrouille_livre', 'peut_saisir_controle', 'colonnes_verrouillees',
                   'temps_estimatif', 'alerte_temps', 'temps_prod', 'date_debut', 'rendement_prod', 'temps_controle', 'temps_reprise',
                   'rendement_total', 'note_rendement', 'note_qualite', 'attendu', 'modifie_par_details', 'modifie_le']
         # Les temps et la date de début viendront du Pointage
@@ -376,8 +378,16 @@ class LigneSerializer(serializers.ModelSerializer):
         """Nombre de reprises et notes des critères : responsables seulement."""
         return self._gestionnaire(obj)
 
+    def get_verrouille_livre(self, obj):
+        if '_verrouilles' not in self.context:
+            from marches.livrable import projets_verrouilles
+            self.context['_verrouilles'] = projets_verrouilles()
+        return bool(obj.description_id) and obj.description.projet_id in self.context['_verrouilles']
+
     def get_peut_modifier(self, obj):
         """Employé, Statut, Avancement, Commentaires, Contrôleur, Employé reprise : responsables et membres."""
+        if self.get_verrouille_livre(obj):
+            return False
         cache = self.context.setdefault('_concerne', {})
         if obj.feuille_id not in cache:
             cache[obj.feuille_id] = est_concerne(self.context['request'].user, obj.feuille)
@@ -386,6 +396,9 @@ class LigneSerializer(serializers.ModelSerializer):
     # --- Validation -----------------------------------------------------
     def validate(self, donnees):
         ligne = self.instance
+        if self.get_verrouille_livre(ligne):
+            from marches.livrable import MESSAGE
+            raise serializers.ValidationError(MESSAGE.format(nom=ligne.description.projet.nom))
         if not self.get_peut_modifier(ligne):
             raise serializers.ValidationError("Vous ne pouvez pas modifier cette ligne.")
         controle = [c for c in self.CHAMPS_CONTROLE if c in donnees]

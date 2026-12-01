@@ -493,7 +493,12 @@ class SuiviMarcheTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         n = self.niveaux()
         for niveau in ('projet', 'prestation', 'affaire'):
             self.assertEqual((n[niveau][1]['nom'], n[niveau][1]['final']), ('Terminé', True), niveau)
-        # Ligne rouverte : tout redescend
+        # Projet entièrement livré : verrouillé (Paramètres > Livrable), la ligne ne peut plus être rouverte…
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{self.l2.id}/', {'statut': self.statut.id}).status_code, 400)
+        # … sauf après un déblocage ; la ligne rouverte, tout redescend
+        projet = self.l2.description.projet
+        projet.livrable_debloque = True
+        projet.save()
         self.client.patch(f'/api/gsheets/lignes/{self.l2.id}/', {'statut': self.statut.id})
         self.assertFalse(self.niveaux()['affaire'][1]['final'])
 
@@ -662,6 +667,9 @@ class MesFeuillesEtProfilTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertEqual(parts, {'AF-01 - Recensement': (25.0, 1.25), 'AF-02 - Autre': (75.0, 0.0)})
         resume = self.client.get('/api/rendements/notes/resume/').data
         self.assertEqual(resume['moyennes']['nb_employes'], 1)
+        # Filtre par mois : un mois sans ligne ni pointage -> personne
+        self.assertEqual(self.client.get('/api/rendements/notes/', {'mois': '2001-01'}).data['count'], 0)
+        self.assertEqual(self.client.get('/api/rendements/notes/', {'debut': '2001-01-01', 'fin': '2001-01-31'}).data['count'], 0)
         # Tiana (sans rôle) ne voit que ses propres notes : aucune ; ni le détail de PR00001
         tiana = self.client_de('PR2')
         self.assertEqual(tiana.get('/api/rendements/notes/').data['count'], 0)
