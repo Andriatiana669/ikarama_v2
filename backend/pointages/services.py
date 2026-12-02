@@ -237,6 +237,8 @@ def enregistrer_parts(pointage, descriptions):
     """Remplace les parts du pointage. Renvoie les lignes concernées (avant et après)."""
     anciennes = set(pointage.parts.exclude(ligne__isnull=True).values_list('ligne_id', flat=True))
     pointage.parts.all().delete()
+    if not descriptions:   # tâche « Temps du projet » : aucune description
+        return anciennes
     parts, _ = parts_au_prorata(descriptions)
     nouvelles = []
     for description, part in zip(descriptions, parts):

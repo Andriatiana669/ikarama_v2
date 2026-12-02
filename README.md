@@ -138,6 +138,8 @@ Chaque commande accepte `--simulation`. Exemples de crontab dans `docs/DEPLOIEME
 - Modules gérés (`droits.MODULES`) : `pointages_suivi`, `pointages_verification`, `gsheets_feuilles`, `marches_affaires`,
   `marches_prestations`, `marches_projets`, `marches_descriptions`, `marches_taches`, `marches_statuts`, `marches_archives`,
   `marches_duree`.
+  Modules **stricts** (`'strict': True` dans `droits.MODULES`, ex. Tableau Livraison) : le superadmin n'a pas ces droits
+  automatiquement (`droits._superadmin`). Pointages « Temps du projet » : sans description, rattachés à `Pointage.projet`.
   Postes et pôles comparés de façon tolérante (`autorisations/intitules.py`) ; diagnostic dans
   `autorisations/verification.py` (Paramètres > Vérification des droits) ; droits relus en temps réel (événement `droits`).
   Modules `affichage_everwin`, `planning_projet` et `rendement_notes` (`rendements/notes.py`) : par défaut, les siens seulement. `parametres_controles` : la page

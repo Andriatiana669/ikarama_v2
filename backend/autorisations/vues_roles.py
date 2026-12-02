@@ -45,6 +45,7 @@ class CatalogueView(APIView):
             'actions': ACTIONS,
             'modules': [{
                 'code': code, 'libelle': m['libelle'], 'aide': m['aide'], 'cible': m['cible'], 'actions': m['actions'],
+                'strict': bool(m.get('strict')),
                 'perimetres': PERIMETRES[m['cible']],
                 'base': {a: base_de(code, a) for a in m['actions']},
             } for code, m in MODULES.items()],

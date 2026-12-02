@@ -950,3 +950,26 @@ class ReportDtPointageTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertTrue(HistoriqueLigne.objects.filter(champ='quantite_lineaire', nouvelle_valeur='25').exists())
         arbre = self.client.get('/api/pointages/arborescence/', {'affaire': self.affaire.id}).data
         self.assertTrue(arbre['report_dt'])
+
+
+class TempsProjetSansDescriptionTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    """Tâche « Temps du projet » : pas de description, le temps compte pour le projet."""
+
+    def test_pointage_temps_projet(self):
+        from marches.suivi import heures_ajoutees_au_projet
+        self.creer()
+        reunion = Tache.objects.create(nom='Réunion', type='AUTRE', temps_projet=True)
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        donnees = {'date': lundi.isoformat(), 'heure_debut': '08:00', 'heure_fin': '10:00', 'tache': reunion.id}
+        self.assertEqual(self.client.post('/api/pointages/', donnees, format='json').status_code, 400)   # projet obligatoire
+        reponse = self.client.post('/api/pointages/', {**donnees, 'projet': self.projet.id, 'descriptions': [self.d1.id]}, format='json')
+        self.assertEqual(reponse.status_code, 201, reponse.data)
+        self.assertEqual((reponse.data['parts'], reponse.data['marche']['projet'], reponse.data['marche']['description']),
+                         ([], self.projet.nom, ''))                                   # descriptions ignorées
+        self.assertEqual(heures_ajoutees_au_projet('projet', [self.projet.id])[self.projet.id], 2)
+        everwin = self.client.get('/api/pointages/everwin/', {'semaine': lundi.isoformat()}).data
+        self.assertEqual(everwin['affaires'][0]['tache'], 'Réunion')
+        # Une tâche normale garde ses descriptions obligatoires
+        normale = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        reponse = self.client.post('/api/pointages/', {**donnees, 'heure_debut': '10:00', 'heure_fin': '11:00', 'tache': normale.id}, format='json')
+        self.assertEqual(reponse.status_code, 400)

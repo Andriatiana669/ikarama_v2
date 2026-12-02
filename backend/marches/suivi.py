@@ -67,7 +67,16 @@ def heures_ajoutees_au_projet(niveau, ids, affaire_id=None):
     if niveau == 'prestation':
         parts = parts.filter(description__projet__affaire_id=affaire_id)
     totaux = parts.values(champ).annotate(minutes=Sum(F('minutes_normales') + F('minutes_hs')))
-    return {t[champ]: Decimal(t['minutes'] or 0) / 60 for t in totaux}
+    resultat = {t[champ]: Decimal(t['minutes'] or 0) / 60 for t in totaux}
+    # Pointages « Temps du projet » sans description (rattachés directement au projet / à la commune)
+    from pointages.models import Pointage
+    champ_pointage = {'projet': 'projet_id', 'prestation': 'projet__prestation_id', 'affaire': 'projet__affaire_id'}[niveau]
+    pointages = Pointage.objects.filter(**{f'{champ_pointage}__in': ids}, tache__temps_projet=True, parts__isnull=True)
+    if niveau == 'prestation':
+        pointages = pointages.filter(projet__affaire_id=affaire_id)
+    for t in pointages.values(champ_pointage).annotate(minutes=Sum(F('minutes_normales') + F('minutes_hs'))):
+        resultat[t[champ_pointage]] = resultat.get(t[champ_pointage], Decimal(0)) + Decimal(t['minutes'] or 0) / 60
+    return resultat
 
 
 def resumes(niveau, ids, affaire_id=None, tache_id=None):

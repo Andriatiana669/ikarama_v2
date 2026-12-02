@@ -14,7 +14,7 @@ from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 
 from autorisations.acces import a_acces
-from autorisations.droits import droits_de, est_responsable
+from autorisations.droits import MODULES, droits_de, est_responsable
 from autorisations.permissions import AdministrateurUniquement, est_administrateur
 from utilisateurs.serializers import EmployeSerializer
 from utilisateurs.services_rh import declencher_a_la_connexion
@@ -58,6 +58,8 @@ class MoiView(APIView):
             'employe': EmployeSerializer(employe).data if employe else None,
             # Paramètres > Autorisation : {module: [actions permises]} (menu, pages et boutons de l'écran)
             'autorisations': droits_de(user),
+            # Modules stricts : même le superadmin n'y a accès que par un rôle
+            'modules_stricts': [m for m, infos in MODULES.items() if infos.get('strict')],
             'est_responsable': est_responsable(employe),
         })
 

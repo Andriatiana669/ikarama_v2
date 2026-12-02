@@ -4,11 +4,11 @@ from datetime import date as Date
 from django.db import transaction
 from rest_framework import serializers
 
-from marches.models import Description, Tache
+from marches.models import Projet, Description, Tache
 from utilisateurs.serializers import EmployeResumeSerializer
 
 from .models import Pointage
-from .services import (ajouter_commentaire, apres_modification, descriptions_pointables, enregistrer_parts,
+from .services import (affaires_pointables, ajouter_commentaire, apres_modification, descriptions_pointables, enregistrer_parts,
                        fragment_commentaire, infos_pour_retrait, retirer_de_la_feuille, verifier_chevauchement,
                        verifier_descriptions)
 
@@ -22,7 +22,7 @@ class TacheResumeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tache
-        fields = ['id', 'nom', 'type', 'type_libelle', 'plusieurs_descriptions']
+        fields = ['id', 'nom', 'type', 'type_libelle', 'plusieurs_descriptions', 'temps_projet']
 
 
 from gsheets.services import nombre_texte  # noqa: E402  (réexporté)
@@ -35,7 +35,9 @@ class PointageSerializer(serializers.ModelSerializer):
     """
     employe_details = EmployeResumeSerializer(source='employe', read_only=True)
     tache_details = TacheResumeSerializer(source='tache', read_only=True)
-    descriptions = serializers.PrimaryKeyRelatedField(many=True, queryset=Description.objects.all(), write_only=True)
+    descriptions = serializers.PrimaryKeyRelatedField(many=True, queryset=Description.objects.all(), write_only=True, required=False)
+    # Tâche « Temps du projet » : le projet / la commune est choisi directement, sans description
+    projet = serializers.PrimaryKeyRelatedField(queryset=Projet.objects.select_related('affaire'), required=False, allow_null=True)
     parts = serializers.SerializerMethodField()
     marche = serializers.SerializerMethodField()
     # {"<id description>": "6500"} : nouvelles quantités (Pointages > Quantité des descriptions), facultatif
@@ -46,7 +48,7 @@ class PointageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Pointage
         fields = ['id', 'employe', 'employe_details', 'date', 'heure_debut', 'heure_fin', 'pause', 'tache', 'tache_details',
-                  'descriptions', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
+                  'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
         read_only_fields = ['employe', 'minutes_normales', 'minutes_hs']
 
     def _parts(self, obj):
@@ -71,7 +73,15 @@ class PointageSerializer(serializers.ModelSerializer):
         """Colonnes reprises du Marché (une seule description, ou plusieurs du même projet)."""
         parts = self._parts(obj)
         if not parts:
-            return {}
+            projet = obj.projet
+            if projet is None:
+                return {}
+            return {   # tâche « Temps du projet » : pas de description
+                'affaire_id': projet.affaire_id, 'prestation_id': projet.prestation_id, 'projet_id': projet.id, 'description_ids': [],
+                'num_affaire': projet.affaire.num_affaire, 'nom_affaire': projet.affaire.nom, 'prestation': projet.prestation.nom,
+                'projet': projet.nom, 'description': '', 'quantite': None, 'unite': projet.prestation.unite,
+                'verrouille': projet.pk in self._verrouilles(), 'temps_projet': True,
+            }
         projet = parts[0].description.projet
         quantites = [p.description.quantite for p in parts]
         feuilles = sorted({p.ligne.feuille.nom for p in parts if p.ligne})
@@ -100,21 +110,34 @@ class PointageSerializer(serializers.ModelSerializer):
         moi = self._moi()
         if moi is None:
             raise serializers.ValidationError('Votre compte n’est relié à aucune fiche employé.')
-        # Paramètres > Livrable : pas de pointage sur un projet entièrement livré (ni avant, ni après la modification)
-        from marches.livrable import verifier_non_verrouille
-        projets = {d.projet for d in (donnees.get('descriptions') or [])}
-        if instance is not None:
-            projets |= {part.description.projet for part in instance.parts.select_related('description__projet')}
-        verifier_non_verrouille(projets)
-        if 'descriptions' in donnees or 'tache' in donnees:
+        if tache is not None and tache.temps_projet:
+            # Tâche « Temps du projet » : un projet / une commune, aucune description (le temps compte pour le projet)
+            projet = donnees.get('projet') if 'projet' in donnees else getattr(instance, 'projet', None)
+            if projet is None and donnees.get('descriptions'):
+                projet = donnees['descriptions'][0].projet   # anciens écrans / imports : projet de la description, ignorée ensuite
+            if projet is None:
+                raise serializers.ValidationError({'projet': 'Choisissez le projet / la commune.'})
+            if not projet.affaire.actif or not affaires_pointables(moi).filter(pk=projet.affaire_id).exists():
+                raise serializers.ValidationError({'projet': "Ce projet n'appartient pas à une de vos affaires en cours."})
+            donnees['descriptions'] = []
+            donnees['projet'] = projet
+        elif 'descriptions' in donnees or 'tache' in donnees or instance is None:
             descriptions = donnees.get('descriptions') if 'descriptions' in donnees else \
-                [p.description for p in instance.parts.select_related('description')]
+                ([p.description for p in instance.parts.select_related('description')] if instance else [])
             descriptions = list(dict.fromkeys(descriptions))   # sans doublon, dans l'ordre choisi
             autorisees = set(descriptions_pointables(moi).filter(pk__in=[d.pk for d in descriptions]).values_list('pk', flat=True))
             if len(autorisees) != len(descriptions):
                 raise serializers.ValidationError({'descriptions': "Une description n'appartient pas à une de vos affaires en cours."})
             verifier_descriptions(descriptions, tache)
             donnees['descriptions'] = descriptions
+            donnees['projet'] = descriptions[0].projet
+        # Paramètres > Livrable : pas de pointage sur un projet entièrement livré (ni avant, ni après la modification)
+        from marches.livrable import verifier_non_verrouille
+        projets = {d.projet for d in (donnees.get('descriptions') or [])} | ({donnees['projet']} if donnees.get('projet') else set())
+        if instance is not None:
+            projets |= {part.description.projet for part in instance.parts.select_related('description__projet')}
+            projets |= {instance.projet} if instance.projet_id else set()
+        verifier_non_verrouille(projets)
         verifier_chevauchement(moi, jour, debut, fin, sauf=getattr(instance, 'pk', None))
         if valeur('pause'):
             # Une seule pause par jour
@@ -192,7 +215,7 @@ class PointageSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, donnees):
         moi = self._moi()
-        descriptions = donnees.pop('descriptions')
+        descriptions = donnees.pop('descriptions', [])
         self._appliquer_quantites(donnees.pop('quantites', None), donnees.pop('quantites_lineaires', None), descriptions)
         pointage = Pointage.objects.create(employe=moi, **donnees)
         lignes = enregistrer_parts(pointage, descriptions)

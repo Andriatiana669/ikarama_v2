@@ -92,15 +92,16 @@ class EverwinViewSet(viewsets.ViewSet):
             return None
         pointages = (Pointage.objects.filter(employe=employe, date__gte=jours[0], date__lte=jours[-1])
                      .select_related('tache')
+                     .select_related('projet__affaire', 'projet__prestation')
                      .prefetch_related('parts__description__projet__affaire', 'parts__description__projet__prestation')
                      .order_by('date', 'heure_debut'))
 
         affaires = {}
         for p in pointages:
             parts = list(p.parts.all())
-            if not parts:
+            projet = parts[0].description.projet if parts else p.projet   # tâche « Temps du projet » : sans description
+            if projet is None:
                 continue
-            projet = parts[0].description.projet
             affaire = projet.affaire
             # Une ligne par affaire et par tâche
             ligne = affaires.setdefault((affaire.id, p.tache_id), {

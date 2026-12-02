@@ -24,6 +24,10 @@ class Pointage(models.Model):
     heure_debut = models.TimeField('H_Début')
     heure_fin = models.TimeField('H_Fin')
     tache = models.ForeignKey(Tache, on_delete=models.PROTECT, related_name='pointages', verbose_name='tâche')
+    # Projet / commune du pointage : déduit des descriptions, ou choisi directement pour une tâche « Temps du projet »
+    # (qui n'a alors aucune description : son temps compte pour le projet, la prestation et l'affaire)
+    projet = models.ForeignKey('marches.Projet', on_delete=models.PROTECT, null=True, blank=True, related_name='pointages',
+                               verbose_name='projet / commune')
     commentaire = models.TextField(blank=True, default='')
     # « Pause (−1 h) » : une seule fois par jour, obligatoire les jours ouvrables pointés (voir calculs.py)
     pause = models.BooleanField('pause (−1 h)', default=False)

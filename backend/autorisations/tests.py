@@ -424,3 +424,25 @@ class VerificationDroitsTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertIn('Chef de projet', anomalies['attribution_sans_personne']['elements'][0]['detail'])   # suggestion
         self.assertGreaterEqual(anomalies['intitules_variantes']['nombre'], 2)                            # poste et pôle
         self.assertEqual(self.client_de('PR2').get('/api/autorisations/verification/anomalies/').status_code, 403)
+
+
+
+class ModulesStrictsTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    """Tableau Livraison : même le superadmin a besoin d'un rôle."""
+
+    def test_superadmin_sans_role(self):
+        from autorisations.droits import peut
+        _User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        moi = self.client.get('/api/auth/moi/').data
+        self.assertIn('tableau_livraison', moi['modules_stricts'])
+        self.assertEqual(moi['autorisations']['tableau_livraison'], [])                 # superadmin, sans rôle : rien
+        self.assertEqual(moi['autorisations']['marches_affaires'][0], 'voir')           # le reste : tout
+        user = _User.objects.get(username='PR00001')
+        self.assertFalse(peut(user, 'tableau_livraison_prix', 'voir'))
+        role = Role.objects.create(nom='Livraison')
+        DroitRole.objects.create(role=role, module='tableau_livraison', action='voir', perimetre='TOUS')
+        DroitRole.objects.create(role=role, module='tableau_livraison_prix', action='voir', perimetre='TOUS')
+        AttributionRole.objects.create(role=role, critere='MATRICULE', employe=self.moi)
+        moi = self.client.get('/api/auth/moi/').data
+        self.assertEqual((moi['autorisations']['tableau_livraison'], moi['autorisations']['tableau_livraison_prix'],
+                          moi['autorisations']['tableau_livraison_livraison']), (['voir'], ['voir'], []))

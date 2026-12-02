@@ -140,6 +140,13 @@ def grille(user, lundi, semaines=1, recherche=''):
         case = pointe[part.pointage.employe_id][part.pointage.date.isoformat()]
         element = case.setdefault(projet.id, {**nom_projet(projet), 'affaire_id': projet.affaire_id, 'minutes': 0})
         element['minutes'] += part.minutes_normales + part.minutes_hs
+    # Pointages « Temps du projet » sans description : rattachés directement au projet
+    from pointages.models import Pointage
+    for p in (Pointage.objects.filter(employe_id__in=ids, date__gte=jours[0], date__lte=jours[-1], parts__isnull=True,
+                                      projet__isnull=False).select_related('projet__affaire', 'projet__prestation')):
+        case = pointe[p.employe_id][p.date.isoformat()]
+        element = case.setdefault(p.projet_id, {**nom_projet(p.projet), 'affaire_id': p.projet.affaire_id, 'minutes': 0})
+        element['minutes'] += p.minutes_normales + p.minutes_hs
 
     # Aujourd'hui et l'avenir : le planifié
     prevu = defaultdict(lambda: defaultdict(list))
@@ -166,9 +173,9 @@ def grille(user, lundi, semaines=1, recherche=''):
     for employe_id, jour in AffectationPlanning.objects.filter(employe_id__in=ids, date__gte=aujourd_hui,
                                                                 date__lte=prochains[-1]).values_list('employe_id', 'date'):
         prevus_proches[employe_id].add(jour)
-    jours_pointes = set(PartPointage.objects.filter(pointage__employe_id__in=ids, pointage__date__gte=aujourd_hui,
-                                                    pointage__date__lte=prochains[-1])
-                        .values_list('pointage__employe_id', 'pointage__date'))
+    from pointages.models import Pointage
+    jours_pointes = set(Pointage.objects.filter(employe_id__in=ids, date__gte=aujourd_hui, date__lte=prochains[-1])
+                        .values_list('employe_id', 'date'))
 
     lignes = []
     for p in personnes:

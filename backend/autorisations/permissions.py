@@ -47,9 +47,9 @@ def a_le_droit(user, verbe, module, cible=None):
     """
     if not (user and user.is_authenticated):
         return False
-    if est_administrateur(user):
-        return True
-    from .droits import MODULES, peut
+    from .droits import MODULES, peut, strict
+    if est_administrateur(user) and not strict(module):
+        return True   # le superadmin a tout, sauf les modules stricts (même lui a besoin d'un rôle)
     if module in MODULES:
         return peut(user, module, verbe)
     return True

@@ -55,6 +55,8 @@ export interface UtilisateurConnecte {
   employe: Employe | null
   /** Paramètres > Autorisation : {module: [actions permises]} (seulement les modules gérés par les rôles) */
   autorisations: Record<string, string[]>
+  /** Modules stricts (ex. Tableau Livraison) : même le superadmin n'y a accès que par un rôle */
+  modules_stricts?: string[]
   /** Responsable d'au moins une affaire en cours */
   est_responsable?: boolean
 }
@@ -450,6 +452,8 @@ export interface TacheResume {
   type: TypeTache
   type_libelle: string
   plusieurs_descriptions: boolean
+  /** « Temps du projet » : le temps compte pour le projet / la commune, sans description */
+  temps_projet?: boolean
 }
 
 /** Colonnes reprises du Marché pour un pointage (+ la feuille, s'il y en a une) */

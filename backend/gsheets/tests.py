@@ -38,7 +38,7 @@ class DonneesFeuilleMixin:
         from autorisations.droits import MODULES
         role = Role.objects.create(nom='Chef de projet (tests)')
         for code, module in MODULES.items():
-            if module['cible'] == 'personnes' or code == 'parametres_controles':
+            if module['cible'] == 'personnes' or code in ('parametres_controles', 'parametres_livrable') or module.get('strict'):
                 continue
             perimetre = 'RESPONSABLE' if module['cible'] == 'affaires' else 'TOUS'
             for action in module['actions']:

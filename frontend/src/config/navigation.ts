@@ -65,6 +65,16 @@ export const NAVIGATION: EntreeMenu[] = [
   { libelle: 'Planning Projet', icone: 'calendar-week', route: '/planning-projet', module: 'planning_projet' },
   { libelle: 'Affichage Everwin', icone: 'display', route: '/affichage-everwin', module: 'affichage_everwin' },
   {
+    // Modules stricts : même le superadmin n'y a accès que par un rôle (Paramètres > Autorisation)
+    libelle: 'Tableau Livraison',
+    icone: 'truck',
+    module: 'tableau_livraison',
+    enfants: [
+      { libelle: 'Prix', icone: 'cash-coin', route: '/tableau-livraison/prix', module: 'tableau_livraison_prix' },
+      { libelle: 'Livraison', icone: 'box-arrow-right', route: '/tableau-livraison/livraison', module: 'tableau_livraison_livraison' },
+    ],
+  },
+  {
     libelle: 'Paramètres',
     icone: 'gear',
     // Visible dès qu'une de ses pages est permise (Contrôles de cohérence peut l'être par un rôle)

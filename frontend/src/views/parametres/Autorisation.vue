@@ -245,7 +245,8 @@ const ONGLETS = [
             <p class="texte-xs texte-doux">Pour chaque action, ajoutez autant de périmètres que nécessaire : <strong class="ok">Autoriser sur…</strong>
               (en plus du droit de base) et <strong class="ko">Refuser sur…</strong> (un refus l’emporte toujours ; « Tout » retire complètement le droit).</p></header>
           <div v-for="m in catalogue.modules" :key="m.code" class="module">
-            <h3>{{ m.libelle }}</h3>
+            <h3>{{ m.libelle }}
+              <span v-if="m.strict" class="strict" title="Même le superadmin n’y a accès que par un rôle"><i class="bi bi-shield-lock" aria-hidden="true" /> Strict</span></h3>
             <p class="texte-xs texte-doux">{{ m.aide }}</p>
             <table class="grille">
               <thead><tr><th>Action</th><th>Droit de base</th><th>Autoriser sur…</th><th>Refuser sur…</th></tr></thead>
@@ -304,7 +305,8 @@ const ONGLETS = [
         Mes marchés (ses affaires). Paramètres, Utilisateurs et Équipes sont réservés au superadmin. Suivi, Vérification,
         Créer une nouvelle feuille, Ajouter un marché (et chacun de ses panneaux) et Archives demandent un rôle.</p>
       <div v-for="m in catalogue.modules" :key="m.code" class="module">
-        <h3>{{ m.libelle }}</h3>
+        <h3>{{ m.libelle }}
+          <span v-if="m.strict" class="strict" title="Même le superadmin n’y a accès que par un rôle"><i class="bi bi-shield-lock" aria-hidden="true" /> Strict</span></h3>
         <table class="grille">
           <thead><tr><th>Action</th><th>Qui</th><th>Périmètre</th></tr></thead>
           <tbody>
@@ -417,6 +419,7 @@ const ONGLETS = [
 .resultat ul { margin: var(--e2) 0 0 1.2rem; }
 .boutons-modale { display: flex; justify-content: flex-end; gap: var(--e2); }
 .requis { color: var(--rouge); }
+.strict { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--rouge) 12%, var(--surface)); color: var(--rouge); font-size: var(--taille-xs); font-weight: 700; vertical-align: middle; }
 .journal { list-style: none; display: flex; flex-direction: column; gap: var(--e2); font-size: var(--taille-s); }
 .journal li { display: flex; flex-wrap: wrap; gap: var(--e2); align-items: baseline; padding-bottom: var(--e2); border-bottom: 1px solid var(--bordure); }
 @media (max-width: 1000px) { .disposition { grid-template-columns: 1fr; } .liste-roles { position: static; } }

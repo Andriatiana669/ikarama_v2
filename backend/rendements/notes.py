@@ -151,6 +151,28 @@ def _temps_par_affaire(user, parametres, action, employes_ids):
         minutes[(e, a)] += (mn or 0) + (hs or 0)
         prestations[e].add(pr)
         noms[a] = f'{num} - {nom}' if num else nom
+    # Pointages « Temps du projet » sans description (rattachés directement au projet), mêmes filtres
+    from pointages.models import Pointage
+    pointages = Pointage.objects.filter(employe_id__in=employes_ids, tache__type__in=TACHES_TEMPS, parts__isnull=True, projet__isnull=False)
+    if debut:
+        pointages = pointages.filter(date__gte=debut)
+    if fin:
+        pointages = pointages.filter(date__lte=fin)
+    if mois:
+        from django.db.models import Q
+        filtre = Q(pk__in=[])
+        for m in mois:
+            annee, numero = m.split('-')
+            filtre |= Q(date__year=int(annee), date__month=int(numero))
+        pointages = pointages.filter(filtre)
+    for cle, champ in (('affaires', 'projet__affaire_id__in'), ('prestations', 'projet__prestation_id__in'), ('projets', 'projet_id__in')):
+        if _ids(parametres.get(cle)):
+            pointages = pointages.filter(**{champ: _ids(parametres.get(cle))})
+    for e, a, num, nom, pr, mn, hs in pointages.values_list('employe_id', 'projet__affaire_id', 'projet__affaire__num_affaire',
+                                                           'projet__affaire__nom', 'projet__prestation_id', 'minutes_normales', 'minutes_hs'):
+        minutes[(e, a)] += (mn or 0) + (hs or 0)
+        prestations[e].add(pr)
+        noms[a] = f'{num} - {nom}' if num else nom
     return minutes, prestations, noms
 
 

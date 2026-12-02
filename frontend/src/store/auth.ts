@@ -33,7 +33,9 @@ export const useAuthStore = defineStore('auth', () => {
    */
   function peut(verbe: string, module?: string) {
     if (!estConnecte.value || !aAcces.value) return false
-    if (estAdministrateur.value) return true
+    // Le superadmin a tout, sauf les modules stricts (Tableau Livraison…) : là aussi il lui faut un rôle
+    const strict = !!module && (utilisateur.value?.modules_stricts ?? []).includes(module)
+    if (estAdministrateur.value && !strict) return true
     const droits = utilisateur.value?.autorisations ?? {}
     if (!module || !(module in droits)) return true
     return droits[module]!.includes(verbe)

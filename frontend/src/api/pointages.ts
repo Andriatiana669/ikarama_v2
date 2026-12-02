@@ -22,6 +22,8 @@ export interface SaisiePointage {
   pause: boolean
   /** Plusieurs descriptions : tâche « Plusieurs descriptions », même projet (temps au prorata des quantités) */
   descriptions: Identifiant[]
+  /** Tâche « Temps du projet » : le projet / la commune, sans description */
+  projet?: Identifiant | null
   tache: Identifiant
   commentaire: string
   /** Nouvelles quantités des descriptions choisies { id: valeur } (historique dans la feuille) */

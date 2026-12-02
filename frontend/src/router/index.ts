@@ -11,6 +11,10 @@ declare module 'vue-router' {
     /** Droit demandé sur le module (par défaut « voir ») */
     verbe?: string
     administrateur?: boolean
+    /** Sous-onglet : droit « Voir » demandé aussi sur l'onglet parent (ex. Tableau Livraison) */
+    moduleParent?: string
+    /** Tableau Livraison : sous-onglet affiché */
+    onglet?: string
     /** Page pas encore développée : affiche la page « en préparation » */
     enPreparation?: boolean
     public?: boolean
@@ -31,6 +35,17 @@ export const aDevelopper = (path: string, titre: string, section?: string, modul
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/accueil' },
+  { path: '/tableau-livraison', redirect: '/tableau-livraison/prix' },
+  {
+    path: '/tableau-livraison/prix',
+    component: () => import('@/views/livraison/TableauLivraison.vue'),
+    meta: { titre: 'Prix', section: 'Tableau Livraison', module: 'tableau_livraison_prix', moduleParent: 'tableau_livraison', onglet: 'prix' },
+  },
+  {
+    path: '/tableau-livraison/livraison',
+    component: () => import('@/views/livraison/TableauLivraison.vue'),
+    meta: { titre: 'Livraison', section: 'Tableau Livraison', module: 'tableau_livraison_livraison', moduleParent: 'tableau_livraison', onglet: 'livraison' },
+  },
   {
     path: '/planning-projet',
     component: () => import('@/views/planning/PlanningProjet.vue'),
@@ -232,6 +247,8 @@ router.beforeEach((to) => {
   // Page non autorisée (Paramètres > Autorisation) : retour à l'accueil
   if (to.meta.administrateur && !auth.estAdministrateur) return '/accueil'
   if (to.meta.module && !auth.peut(to.meta.verbe ?? 'voir', to.meta.module)) return '/accueil'
+  // Sous-onglet : il faut aussi le droit sur l'onglet parent (ex. Tableau Livraison)
+  if (to.meta.moduleParent && !auth.peut('voir', to.meta.moduleParent)) return '/accueil'
   return true
 })
 

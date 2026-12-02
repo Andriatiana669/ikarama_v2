@@ -142,6 +142,8 @@ const descriptionChoisie = computed(() =>
   choisies.value.length === 1 ? descriptions.value.find((d) => d.id === choisies.value[0]) ?? null : null,
 )
 const tacheChoisie = computed(() => props.taches.find((t) => t.id === tache.value) ?? null)
+/** Tâche « Temps du projet » : aucune description, le pointage est rattaché au projet / à la commune */
+const tempsProjet = computed(() => !!tacheChoisie.value?.temps_projet)
 
 const seul = <T extends { id: Identifiant }>(liste: T[]) => (liste.length === 1 ? liste[0]!.id : null)
 watch(affaire, async (id) => {
@@ -276,15 +278,16 @@ async function enregistrer() {
   if (!affaire.value) erreurs.value.affaire = 'Choisissez l’affaire.'
   else if (!nomProjet.value) erreurs.value.projet = 'Choisissez le projet / la commune.'
   else if (!prestation.value || !projet.value) erreurs.value.prestation = 'Choisissez la prestation.'
-  else if (!choisies.value.length) erreurs.value.descriptions = multiple.value ? 'Cochez au moins une description.' : 'Choisissez la description.'
+  else if (!tempsProjet.value && !choisies.value.length) erreurs.value.descriptions = multiple.value ? 'Cochez au moins une description.' : 'Choisissez la description.'
   if (!tache.value) erreurs.value.tache = 'Choisissez la tâche.'
   if (Object.keys(erreurs.value).length) return
   envoi.value = true
   const donnees = {
     date: date.value, heure_debut: debut.value, heure_fin: fin.value, pause: pause.value,
-    descriptions: choisies.value, tache: tache.value!, commentaire: commentaire.value,
-    ...(Object.keys(quantitesModifiees()).length ? { quantites: quantitesModifiees() } : {}),
-    ...(reportDt.value && Object.keys(lineairesModifies()).length ? { quantites_lineaires: lineairesModifies() } : {}),
+    descriptions: tempsProjet.value ? [] : choisies.value, projet: tempsProjet.value ? projet.value : null,
+    tache: tache.value!, commentaire: commentaire.value,
+    ...(!tempsProjet.value && Object.keys(quantitesModifiees()).length ? { quantites: quantitesModifiees() } : {}),
+    ...(!tempsProjet.value && reportDt.value && Object.keys(lineairesModifies()).length ? { quantites_lineaires: lineairesModifies() } : {}),
   }
   try {
     if (props.pointage) await (props.source ?? pointagesApi).modifier(props.pointage.id, donnees)
@@ -296,7 +299,7 @@ async function enregistrer() {
   } catch (e) {
     if (e instanceof ApiErreur && Object.keys(e.erreurs).length) {
       erreurs.value = e.erreurs
-      if (!['date', 'heure_debut', 'heure_fin', 'pause', 'descriptions', 'tache', 'quantites'].some((c) => c in e.erreurs)) erreurs.value.general = e.message
+      if (!['date', 'heure_debut', 'heure_fin', 'pause', 'descriptions', 'projet', 'tache', 'quantites'].some((c) => c in e.erreurs)) erreurs.value.general = e.message
     } else erreurs.value.general = messageErreur(e)
   } finally {
     envoi.value = false
@@ -372,10 +375,17 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
         :aide="multiple ? 'Cette tâche permet de cocher plusieurs descriptions du projet : le temps est partagé au prorata des quantités.' : undefined">
         <select :id="id" v-model="tache" class="saisie">
           <option :value="null" disabled>Choisir une tâche</option>
-          <option v-for="t in taches" :key="t.id" :value="t.id">{{ t.nom }} ({{ t.type_libelle }}){{ t.plusieurs_descriptions ? ' – plusieurs descriptions' : '' }}</option>
+          <option v-for="t in taches" :key="t.id" :value="t.id">{{ t.nom }} ({{ t.type_libelle }}){{ t.temps_projet ? ' – temps du projet' : t.plusieurs_descriptions ? ' – plusieurs descriptions' : '' }}</option>
         </select>
       </UiChamp>
 
+      <!-- Tâche « Temps du projet » : pas de description, le temps compte pour le projet / la commune -->
+      <p v-if="tempsProjet" class="alerte alerte-info texte-petit temps-projet" role="note">
+        <i class="bi bi-clock-history" aria-hidden="true" />
+        <span>Tâche « Temps du projet » : <strong>pas de description à choisir</strong>. Le temps est compté pour
+          {{ projetChoisi ? `« ${projetChoisi.nom} »` : 'le projet / la commune' }}, sa prestation et son affaire (pas dans une ligne de feuille).</span>
+      </p>
+      <template v-else>
       <UiChamp v-if="!multiple" v-slot="{ id }" libelle="Description" requis :erreur="premier('descriptions')"
         :aide="projet && !descriptions.length ? 'Aucune description pour ce projet.' : undefined">
         <select :id="id" v-model="description" class="saisie" :disabled="!descriptions.length">
@@ -471,6 +481,8 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
         et le commentaire dans « {{ COLONNE_COMMENTAIRE[tacheChoisie.type as keyof typeof COLONNE_COMMENTAIRE] }} ».
       </p>
 
+      </template>
+
       <UiChamp v-slot="{ id }" libelle="Commentaire">
         <textarea :id="id" v-model="commentaire" class="saisie" rows="2" />
       </UiChamp>
@@ -483,6 +495,7 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
 </template>
 
 <style scoped>
+.temps-projet { display: flex; gap: var(--e2); align-items: flex-start; }
 .ligne-quantite { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); margin-top: calc(-1 * var(--e2)); }
 .saisie.quantite { width: 130px; text-align: right; font-weight: 700; }
 .calcul { color: var(--marine); }

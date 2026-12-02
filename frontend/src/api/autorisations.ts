@@ -41,6 +41,8 @@ export interface ModuleDroits {
   aide: string
   cible: 'personnes' | 'affaires' | null
   actions: string[]
+  /** Module strict : même le superadmin n'y a accès que par un rôle */
+  strict?: boolean
   perimetres: Record<string, string>
   /** Droit de base de chaque action (null : aucun) */
   base: Record<string, { condition: string; perimetre: string; libelle: string } | null>

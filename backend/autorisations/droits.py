@@ -34,6 +34,12 @@ MODULES = {
     'pointages_verification': {'libelle': 'Pointages > Vérification', 'cible': 'personnes',
                                'actions': ['voir', 'exporter'],
                                'aide': 'Les jours pointés et les manques des personnes du périmètre (Vérification, et « Mon équipe » de l’Accueil).'},
+    'tableau_livraison': {'libelle': 'Tableau Livraison', 'cible': None, 'actions': ['voir'], 'strict': True,
+                          'aide': 'L’onglet Tableau Livraison. Même le superadmin a besoin d’un rôle.'},
+    'tableau_livraison_prix': {'libelle': 'Tableau Livraison > Prix', 'cible': None, 'actions': ['voir'], 'strict': True,
+                               'aide': 'Le sous-onglet Prix. Même le superadmin a besoin d’un rôle.'},
+    'tableau_livraison_livraison': {'libelle': 'Tableau Livraison > Livraison', 'cible': None, 'actions': ['voir'], 'strict': True,
+                                    'aide': 'Le sous-onglet Livraison. Même le superadmin a besoin d’un rôle.'},
     'parametres_livrable': {'libelle': 'Paramètres > Livrable', 'cible': 'affaires',
                             'actions': ['voir', 'modifier'],
                             'aide': 'Les projets entièrement livrés (verrouillés). « Modifier » = débloquer ou rebloquer un projet.'},
@@ -82,6 +88,16 @@ MODULES = {
                          'actions': ['voir', 'supprimer', 'exporter', 'desarchiver'],
                          'aide': 'Les affaires archivées. « Supprimer » = suppression définitive.'},
 }
+# Modules « stricts » : même le superadmin a besoin d'un rôle (pas de droit automatique)
+def strict(module):
+    return bool(MODULES.get(module, {}).get('strict'))
+
+
+def _superadmin(user, module):
+    """Le superadmin a tous les droits, sauf sur les modules stricts."""
+    return est_administrateur(user) and not strict(module)
+
+
 PERIMETRES = {
     'personnes': {
         'TOUS': 'Tout le monde', 'POLE': 'Un pôle (vide : le mien)', 'POSTE': 'Un poste', 'PERSONNE': 'Une personne',
@@ -266,7 +282,7 @@ def peut(user, module, action):
     """A-t-il ce droit, au moins sur une partie du périmètre ?"""
     if not (user and user.is_authenticated):
         return False
-    if est_administrateur(user):
+    if _superadmin(user, module):
         return True
     employe = getattr(user, 'employe', None)
     if employe is None:
@@ -277,7 +293,7 @@ def peut(user, module, action):
 
 def q_droit(user, module, action, prefixe=''):
     """Filtre des objets (personnes ou affaires, selon le module) sur lesquels l'action est permise."""
-    if est_administrateur(user):
+    if _superadmin(user, module):
         return _tout(prefixe)
     employe = getattr(user, 'employe', None)
     rien = Q(**{f'{prefixe}pk__in': []})
@@ -297,7 +313,7 @@ def q_droit(user, module, action, prefixe=''):
 
 def peut_sur(user, module, action, objet):
     """Le droit sur un objet précis : une personne (Employe) ou une affaire (Affaire)."""
-    if est_administrateur(user):
+    if _superadmin(user, module):
         return True
     if objet is None or not peut(user, module, action):
         return False
@@ -322,7 +338,7 @@ def expliquer(user, module, action, objet=None):
     """Outil « Tester un accès » : la réponse et ses raisons."""
     employe = getattr(user, 'employe', None)
     libelle = f"« {ACTIONS[action]} » sur {MODULES[module]['libelle']}"
-    if est_administrateur(user):
+    if _superadmin(user, module):
         return {'autorise': True, 'resume': f'Oui : superadmin (tous les droits).', 'raisons': ['Superadmin : tous les droits']}
     if employe is None:
         return {'autorise': False, 'resume': 'Non : compte sans fiche employé.', 'raisons': []}

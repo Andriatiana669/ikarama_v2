@@ -184,7 +184,9 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
         personne = self._personne_pointee(valeurs)
         serializer = PointageSerializer(data={
             'date': jour.isoformat(), 'heure_debut': debut.strftime('%H:%M'), 'heure_fin': fin.strftime('%H:%M'),
-            'tache': tache.id, 'descriptions': ids, 'commentaire': str(valeurs.get('commentaire') or '').strip(),
+            'tache': tache.id, 'descriptions': [] if tache.temps_projet else ids,
+            'projet': (Description.objects.filter(pk__in=ids).values_list('projet_id', flat=True).first() if tache.temps_projet else None),
+            'commentaire': str(valeurs.get('commentaire') or '').strip(),
             'pause': str(valeurs.get('pause') or '').strip().lower() in ('oui', 'o', 'x', '1', 'vrai', 'true', 'yes'),
         }, context={**self.get_serializer_context(), 'employe': personne})
         serializer.is_valid(raise_exception=True)
