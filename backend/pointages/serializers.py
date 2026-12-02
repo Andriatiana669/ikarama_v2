@@ -40,6 +40,8 @@ class PointageSerializer(serializers.ModelSerializer):
     projet = serializers.PrimaryKeyRelatedField(queryset=Projet.objects.select_related('affaire'), required=False, allow_null=True)
     parts = serializers.SerializerMethodField()
     marche = serializers.SerializerMethodField()
+    # Export Excel : la date au format JJ/MM/AA
+    date_courte = serializers.SerializerMethodField()
     # {"<id description>": "6500"} : nouvelles quantités (Pointages > Quantité des descriptions), facultatif
     quantites = serializers.DictField(child=serializers.CharField(allow_blank=True), write_only=True, required=False)
     # Affaires Report DT : {"<id description>": "12.5"} quantités linéaires (la Quantité en est calculée)
@@ -48,7 +50,7 @@ class PointageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Pointage
         fields = ['id', 'employe', 'employe_details', 'date', 'heure_debut', 'heure_fin', 'pause', 'tache', 'tache_details',
-                  'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
+                  'date_courte', 'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
         read_only_fields = ['employe', 'minutes_normales', 'minutes_hs']
 
     def _parts(self, obj):
@@ -61,6 +63,9 @@ class PointageSerializer(serializers.ModelSerializer):
             'minutes': p.minutes_normales + p.minutes_hs,
             'feuille': p.ligne.feuille.nom if p.ligne else None, 'numero_ligne': p.ligne.numero if p.ligne else None,
         } for p in self._parts(obj)]
+
+    def get_date_courte(self, obj):
+        return obj.date.strftime('%d/%m/%y') if obj.date else ''
 
     def _verrouilles(self):
         """Projets verrouillés (Paramètres > Livrable), calculés une fois par réponse."""

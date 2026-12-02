@@ -70,8 +70,9 @@ export const NAVIGATION: EntreeMenu[] = [
     icone: 'truck',
     module: 'tableau_livraison',
     enfants: [
-      { libelle: 'Prix', icone: 'cash-coin', route: '/tableau-livraison/prix', module: 'tableau_livraison_prix' },
+      { libelle: 'Type de paiement', icone: 'credit-card', route: '/tableau-livraison/type-de-paiement', module: 'tableau_livraison_paiement' },
       { libelle: 'Livraison', icone: 'box-arrow-right', route: '/tableau-livraison/livraison', module: 'tableau_livraison_livraison' },
+      { libelle: 'Livraison Sharepoint', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint', module: 'tableau_livraison_sharepoint' },
     ],
   },
   {

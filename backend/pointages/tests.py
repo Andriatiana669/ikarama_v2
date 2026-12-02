@@ -973,3 +973,21 @@ class TempsProjetSansDescriptionTests(DonneesFeuilleMixin, AuthentifieMixin, Tes
         normale = Tache.objects.create(nom='Saisie', type='PRODUCTION')
         reponse = self.client.post('/api/pointages/', {**donnees, 'heure_debut': '10:00', 'heure_fin': '11:00', 'tache': normale.id}, format='json')
         self.assertEqual(reponse.status_code, 400)
+
+
+
+class ExportDateTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_export_avec_la_date(self):
+        import io
+        import json
+
+        from openpyxl import load_workbook
+        self.creer()
+        tache = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        jour = date.today() - timedelta(days=date.today().weekday() + 7)
+        self.client.post('/api/pointages/', {'date': jour.isoformat(), 'heure_debut': '08:00', 'heure_fin': '09:00',
+                                             'descriptions': [self.d1.id], 'tache': tache.id}, format='json')
+        colonnes = json.dumps([{'cle': 'date_courte', 'libelle': 'Date'}, {'cle': 'heure_debut', 'libelle': 'H_Début'}])
+        reponse = self.client.get('/api/pointages/exporter/', {'colonnes': colonnes, 'debut': jour.isoformat(), 'fin': jour.isoformat()})
+        feuille = load_workbook(io.BytesIO(reponse.content)).active
+        self.assertEqual((feuille['A1'].value, feuille['A2'].value), ('Date', jour.strftime('%d/%m/%y')))

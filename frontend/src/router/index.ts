@@ -35,16 +35,22 @@ export const aDevelopper = (path: string, titre: string, section?: string, modul
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/accueil' },
-  { path: '/tableau-livraison', redirect: '/tableau-livraison/prix' },
+  { path: '/tableau-livraison', redirect: '/tableau-livraison/type-de-paiement' },
+  { path: '/tableau-livraison/prix', redirect: '/tableau-livraison/type-de-paiement' },
   {
-    path: '/tableau-livraison/prix',
+    path: '/tableau-livraison/type-de-paiement',
     component: () => import('@/views/livraison/TableauLivraison.vue'),
-    meta: { titre: 'Prix', section: 'Tableau Livraison', module: 'tableau_livraison_prix', moduleParent: 'tableau_livraison', onglet: 'prix' },
+    meta: { titre: 'Type de paiement', section: 'Tableau Livraison', module: 'tableau_livraison_paiement', moduleParent: 'tableau_livraison', onglet: 'paiement' },
   },
   {
     path: '/tableau-livraison/livraison',
     component: () => import('@/views/livraison/TableauLivraison.vue'),
     meta: { titre: 'Livraison', section: 'Tableau Livraison', module: 'tableau_livraison_livraison', moduleParent: 'tableau_livraison', onglet: 'livraison' },
+  },
+  {
+    path: '/tableau-livraison/livraison-sharepoint',
+    component: () => import('@/views/livraison/TableauLivraison.vue'),
+    meta: { titre: 'Livraison Sharepoint', section: 'Tableau Livraison', module: 'tableau_livraison_sharepoint', moduleParent: 'tableau_livraison', onglet: 'sharepoint' },
   },
   {
     path: '/planning-projet',

@@ -24,6 +24,8 @@ Un projet / une commune **livré** est verrouillé : il apparaît grisé (« Liv
 ses pointages affichent un cadenas « Livré » à la place des boutons. Dans les feuilles, ses lignes portent un cadenas
 et ne se modifient plus. Pour une correction, demandez un déblocage (Paramètres > Livrable).
 
+L'**export** (Mon temps comme Suivi) commence par la **Date** au format JJ/MM/AA.
+
 Sur chaque ligne de pointage : le **crayon** (modifier), la **copie** (**Dupliquer** : un nouveau pointage prérempli,
 même date et mêmes heures, à changer avant d'enregistrer) et la **poubelle** (supprimer). (Pointages > Mon temps)
 

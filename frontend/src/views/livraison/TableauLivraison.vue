@@ -1,7 +1,7 @@
 <!--
-  Tableau Livraison : sous-onglets Prix et Livraison (fonctionnalités à venir).
-  Modules stricts de Paramètres > Autorisation : Tableau Livraison, Tableau Livraison > Prix, Tableau Livraison >
-  Livraison. Même le superadmin n'y a accès que par un rôle.
+  Tableau Livraison : sous-onglets Type de paiement, Livraison et Livraison Sharepoint (fonctionnalités à venir).
+  Modules stricts de Paramètres > Autorisation : Tableau Livraison et un module par sous-onglet.
+  Même le superadmin n'y a accès que par un rôle.
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
@@ -13,8 +13,9 @@ import UiEtatVide from '@/components/ui/UiEtatVide.vue'
 const route = useRoute()
 const auth = useAuthStore()
 const ONGLETS = [
-  { cle: 'prix', libelle: 'Prix', icone: 'cash-coin', route: '/tableau-livraison/prix', module: 'tableau_livraison_prix' },
+  { cle: 'paiement', libelle: 'Type de paiement', icone: 'credit-card', route: '/tableau-livraison/type-de-paiement', module: 'tableau_livraison_paiement' },
   { cle: 'livraison', libelle: 'Livraison', icone: 'box-arrow-right', route: '/tableau-livraison/livraison', module: 'tableau_livraison_livraison' },
+  { cle: 'sharepoint', libelle: 'Livraison Sharepoint', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint', module: 'tableau_livraison_sharepoint' },
 ]
 const onglets = computed(() => ONGLETS.filter((o) => auth.peut('voir', o.module)))
 const actif = computed(() => ONGLETS.find((o) => o.cle === route.meta.onglet) ?? ONGLETS[0]!)

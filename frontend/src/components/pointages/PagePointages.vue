@@ -136,7 +136,9 @@ async function exporter() {
   try {
     await source.exporter(
       { ...parametres(), search: recherche.value },
-      colonnes.filter((c) => visible(c.cle)).map((c) => ({ cle: (c.cleExport as string) || c.cle, libelle: c.libelle })),
+      // La date (JJ/MM/AA) en première colonne : la liste est groupée par jour, l'export non
+      [{ cle: 'date_courte', libelle: 'Date' },
+        ...colonnes.filter((c) => visible(c.cle)).map((c) => ({ cle: (c.cleExport as string) || c.cle, libelle: c.libelle }))],
       `${tous ? 'Suivi' : 'Pointages'} ${debut.value} au ${fin.value}`,
     )
   } catch (e) {
