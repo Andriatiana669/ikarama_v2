@@ -5,7 +5,8 @@ from rest_framework.routers import SimpleRouter
 from . import views
 from .configurations import ConfigurationResponsablesViewSet
 from .duree import DureeEstimativeView, ExportDureeEstimativeView
-from .livrable import BasculerLivrableView, JournalLivrableView, LivrablesView
+from .livrable import BasculerLivrableView, ExportLivrablesView, JournalLivrableView, LivrablesView
+from .tableau_livraison import ExportTableauLivraisonView, TableauLivraisonView, TypePaiementView
 
 router = SimpleRouter()
 router.register('affaires', views.AffaireViewSet, basename='affaire')
@@ -19,7 +20,13 @@ router.register('configurations-responsables', ConfigurationResponsablesViewSet,
 urlpatterns = [
     path('duree-estimative/', DureeEstimativeView.as_view(), name='duree-estimative'),
     path('livrables/', LivrablesView.as_view(), name='livrables'),
+    path('tableau-livraison/types-paiement/<int:pk>/', TypePaiementView.as_view(), name='type-paiement'),
+    *[path(f'tableau-livraison/{t}/', TableauLivraisonView.as_view(tableau=t), name=f'tableau-livraison-{t}')
+      for t in ('types-paiement', 'sharepoint', 'livraison')],
+    *[path(f'tableau-livraison/{t}/exporter/', ExportTableauLivraisonView.as_view(tableau=t), name=f'tableau-livraison-{t}-exporter')
+      for t in ('types-paiement', 'sharepoint', 'livraison')],
     path('livrables/journal/', JournalLivrableView.as_view(), name='livrables-journal'),
+    path('livrables/exporter/', ExportLivrablesView.as_view(), name='livrables-exporter'),
     path('livrables/<int:pk>/debloquer/', BasculerLivrableView.as_view(action_livrable='debloquer'), name='livrable-debloquer'),
     path('livrables/<int:pk>/rebloquer/', BasculerLivrableView.as_view(action_livrable='rebloquer'), name='livrable-rebloquer'),
     path('duree-estimative/exporter/', ExportDureeEstimativeView.as_view(), name='duree-estimative-exporter'),

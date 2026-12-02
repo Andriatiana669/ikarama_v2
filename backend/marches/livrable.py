@@ -130,3 +130,22 @@ class JournalLivrableView(APIView):
                    .select_related('projet__affaire', 'auteur')[:100])
         return Response([{'date': j.date, 'action': j.get_action_display(), 'projet': j.projet.nom, 'affaire': _nom_affaire(j.projet.affaire),
                           'auteur': j.auteur.identifiant if j.auteur else '', 'motif': j.motif} for j in journal])
+
+
+class ExportLivrablesView(APIView):
+    """Le tableau des projets livrés en Excel (colonnes affichées à l'écran)."""
+
+    def get(self, request):
+        import json
+
+        from ikarama.vues import reponse_excel
+        verifier(request.user, MODULE, 'voir')
+        lignes = LivrablesView().get(request).data
+        for l in lignes:
+            l['etat'] = 'Verrouillé' if l['verrouille'] else 'Débloqué'
+            l['date_livraison'] = l['date_livraison'].strftime('%d/%m/%Y') if l['date_livraison'] else ''
+        try:
+            colonnes = [c for c in json.loads(request.query_params.get('colonnes') or '[]') if c.get('cle') != 'derniere_action']
+        except ValueError:
+            colonnes = []
+        return reponse_excel('Projets livrés', colonnes or [{'cle': 'projet', 'libelle': 'Projet / Commune'}], lignes)

@@ -476,3 +476,43 @@ class LivrableTests(AuthentifieMixin, TestCase):
         self.assertEqual(pointer('10:00', '11:00').status_code, 400)            # rebloqué
         self.assertEqual(list(JournalLivrable.objects.values_list('action', flat=True)), ['REBLOQUER', 'DEBLOQUER'])
         self.assertEqual(self.client.get('/api/marches/livrables/journal/').data[1]['motif'], 'Correction demandée')
+        self.assertEqual(self.client.get('/api/marches/livrables/exporter/', {'colonnes': '[{"cle": "projet", "libelle": "Projet"}]'}).status_code, 200)
+
+
+
+class TableauLivraisonTests(AuthentifieMixin, TestCase):
+    """Tableau Livraison : modules stricts ; Type de paiement modifiable ; projets livrés dans SharePoint et Livraison."""
+
+    def test_tableau_livraison(self):
+        from datetime import date
+
+        from autorisations.models import AttributionRole, DroitRole, Role
+        from gsheets.models import Feuille, LigneFeuille, PerimetreFeuille
+        from gsheets.services import synchroniser
+        from marches.models import Affaire, AffairePrestation, Description, Prestation, Projet, RendementObjectif, Statut
+        self.client.get('/api/auth/moi/')
+        User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        moi = Employe.objects.get(code_barre='PR00001')
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/types-paiement/').status_code, 403)   # superadmin sans rôle
+        prestation = Prestation.objects.create(nom='Saisie', unite='fiches')
+        affaire = Affaire.objects.create(nom='Recensement', num_affaire='AF-01')
+        affaire.responsables.add(moi)
+        AffairePrestation.objects.create(affaire=affaire, prestation=prestation)
+        projet = Projet.objects.create(affaire=affaire, prestation=prestation, nom='Commune 1',
+                                       rendement=RendementObjectif.objects.create(prestation=prestation, valeur=100), date_livraison=date(2026, 12, 31))
+        Description.objects.create(projet=projet, nom='Ménages', quantite=600)
+        feuille = Feuille.objects.create(nom='Suivi', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille, affaire=affaire, prestation=prestation)
+        synchroniser(feuille)
+        LigneFeuille.objects.update(statut=Statut.objects.create(nom='Livré', active_note_rendement=True))
+        role = Role.objects.create(nom='Tableau Livraison')
+        for module, action in (('tableau_livraison', 'voir'), ('tableau_livraison_paiement', 'voir'),
+                               ('tableau_livraison_paiement', 'modifier'), ('tableau_livraison_sharepoint', 'voir')):
+            DroitRole.objects.create(role=role, module=module, action=action, perimetre='TOUS')
+        AttributionRole.objects.create(role=role, critere='MATRICULE', employe=moi)
+        self.assertEqual(self.client.patch(f'/api/marches/tableau-livraison/types-paiement/{prestation.id}/', {'type_paiement': 'HORAIRE'},
+                                           format='json').data['type_paiement_libelle'], 'Horaire')
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/types-paiement/').data[0]['type_paiement'], 'HORAIRE')
+        ligne = self.client.get('/api/marches/tableau-livraison/sharepoint/').data[0]
+        self.assertEqual((ligne['projet'], ligne['quantite'], ligne['responsable'], ligne['num_affaire']), ('Commune 1', 600.0, 'PR00001_Jean', 'AF-01'))
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/livraison/').status_code, 403)   # pas ce sous-onglet

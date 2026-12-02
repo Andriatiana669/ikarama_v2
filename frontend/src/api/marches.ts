@@ -89,6 +89,24 @@ export const livrablesApi = {
   lister: async (params: { recherche?: string; etat?: string }): Promise<ProjetLivre[]> => (await apiClient.get('/marches/livrables/', { params })).data,
   debloquer: async (id: Identifiant, motif: string) => (await apiClient.post(`/marches/livrables/${id}/debloquer/`, { motif })).data,
   rebloquer: async (id: Identifiant) => (await apiClient.post(`/marches/livrables/${id}/rebloquer/`)).data,
+  exporter: async (colonnes: { cle: string; libelle: string }[], nom: string) => {
+    const { data } = await apiClient.get('/marches/livrables/exporter/', { params: { colonnes: JSON.stringify(colonnes) }, responseType: 'blob' })
+    telecharger(data, `${nom}.xlsx`)
+  },
   journal: async (): Promise<{ date: string; action: string; projet: string; affaire: string; auteur: string; motif: string }[]> =>
     (await apiClient.get('/marches/livrables/journal/')).data,
+}
+
+// Tableau Livraison (modules stricts) : Type de paiement, Livraison SharePoint, Livraison
+export type TableauLivraison = 'types-paiement' | 'sharepoint' | 'livraison'
+export const tableauLivraisonApi = {
+  lister: async <T = Record<string, unknown>>(tableau: TableauLivraison): Promise<T[]> =>
+    (await apiClient.get(`/marches/tableau-livraison/${tableau}/`)).data,
+  exporter: async (tableau: TableauLivraison, colonnes: { cle: string; libelle: string }[], nom: string) => {
+    const { data } = await apiClient.get(`/marches/tableau-livraison/${tableau}/exporter/`,
+      { params: { colonnes: JSON.stringify(colonnes) }, responseType: 'blob' })
+    telecharger(data, `${nom}.xlsx`)
+  },
+  modifierTypePaiement: async (prestation: Identifiant, type_paiement: string) =>
+    (await apiClient.patch(`/marches/tableau-livraison/types-paiement/${prestation}/`, { type_paiement })).data,
 }

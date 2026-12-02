@@ -4,34 +4,53 @@
     verrouillé : plus de pointage ni de saisie dans ses lignes de feuille. Cette page seule débloque ou rebloque.
 -->
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
-import { watchDebounced } from '@vueuse/core'
+import { onMounted, ref } from 'vue'
 import { livrablesApi } from '@/api'
+import { sourceLocale } from '@/composables/sourceLocale'
+import type { ChampFormulaire, Colonne } from '@/types'
+import TableauDonnees from '@/components/ui/TableauDonnees.vue'
 import type { ProjetLivre } from '@/api/marches'
 import { useToast } from '@/composables/useToast'
 import { formatDateHeure } from '@/utils/format'
 import EnTetePage from '@/components/ui/EnTetePage.vue'
 import UiBouton from '@/components/ui/UiBouton.vue'
-import UiChargement from '@/components/ui/UiChargement.vue'
-import UiEtatVide from '@/components/ui/UiEtatVide.vue'
 import UiModale from '@/components/ui/UiModale.vue'
-import UiRecherche from '@/components/ui/UiRecherche.vue'
 
 const toast = useToast()
-const projets = ref<ProjetLivre[] | null>(null)
-const recherche = ref('')
-const etat = ref<'' | 'verrouille' | 'debloque'>('')
+const tableau = ref<{ recharger: () => void } | null>(null)
 const journal = ref<Awaited<ReturnType<typeof livrablesApi.journal>>>([])
-async function charger() {
+async function chargerJournal() {
   try {
-    ;[projets.value, journal.value] = await Promise.all([livrablesApi.lister({ recherche: recherche.value, etat: etat.value }), livrablesApi.journal()])
+    journal.value = await livrablesApi.journal()
   } catch (e) {
     toast.erreur(e)
   }
 }
-onMounted(charger)
-watch(etat, charger)
-watchDebounced(recherche, charger, { debounce: 300 })
+onMounted(chargerJournal)
+function charger() {
+  tableau.value?.recharger()
+  chargerJournal()
+}
+
+// Le tableau des feuilles (pagination, filtres, colonnes, recherche, export) sur la liste des projets livrés
+const lignes = async () => (await livrablesApi.lister({})).map((p) => ({ ...p, etat: p.verrouille ? 'Verrouillé' : 'Débloqué' }))
+const source = sourceLocale(lignes, {
+  recherche: ['projet', 'affaire', 'prestation'],
+  filtres: { etat: (l, v) => (v === 'verrouille' ? l.verrouille : !l.verrouille) },
+  exporter: (_p, colonnes, nom) => livrablesApi.exporter(colonnes, nom),
+})
+const colonnes: Colonne[] = [
+  { cle: 'projet', libelle: 'Projet / Commune', triable: true },
+  { cle: 'affaire', libelle: 'Affaire', triable: true },
+  { cle: 'prestation', libelle: 'Prestation', triable: true },
+  { cle: 'nb_descriptions', libelle: 'Descriptions', triable: true, alignement: 'droite' },
+  { cle: 'date_livraison', libelle: 'Livraison', triable: true },
+  { cle: 'etat', libelle: 'État', triable: true },
+  { cle: 'derniere_action', libelle: 'Dernière action', cleExport: false },
+]
+const filtres: ChampFormulaire[] = [
+  { cle: 'etat', libelle: 'État', type: 'select', placeholder: 'Tous', options: [{ valeur: 'verrouille', libelle: 'Verrouillés' }, { valeur: 'debloque', libelle: 'Débloqués' }] },
+]
 
 // Débloquer : avec un motif (facultatif), inscrit au journal
 const deblocage = ref<ProjetLivre | null>(null)
@@ -70,47 +89,27 @@ const dateCourte = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)
     <EnTetePage titre="Livrable"
       description="Un projet / une commune entièrement livré (toutes ses lignes au statut qui « active la note de rendement ») est verrouillé : plus de pointage, plus de saisie dans ses lignes de feuille. Seule cette page le débloque ou le rebloque." />
 
-    <section class="carte barre">
-      <UiRecherche v-model="recherche" placeholder="Rechercher un projet, une affaire, une prestation" class="recherche" />
-      <div class="bascule" role="radiogroup" aria-label="État">
-        <button v-for="o in [{ v: '', l: 'Tous' }, { v: 'verrouille', l: 'Verrouillés' }, { v: 'debloque', l: 'Débloqués' }]" :key="o.v" type="button"
-          role="radio" :aria-checked="etat === o.v" :class="{ actif: etat === o.v }" @click="etat = o.v as typeof etat">{{ o.l }}</button>
-      </div>
-    </section>
-
-    <UiChargement v-if="!projets" />
-    <UiEtatVide v-else-if="!projets.length" class="carte" icone="box-seam" titre="Aucun projet livré"
-      texte="Un projet apparaît ici quand toutes ses lignes de feuille sont au statut qui active la note de rendement." />
-    <section v-else class="carte tableau-conteneur">
-      <table class="livrables">
-        <thead><tr><th>Projet / Commune</th><th>Affaire</th><th>Prestation</th><th class="droite">Descriptions</th><th>Livraison</th>
-          <th>État</th><th>Dernière action</th><th /></tr></thead>
-        <tbody>
-          <tr v-for="p in projets" :key="p.id" :class="{ debloque: !p.verrouille }">
-            <td class="gras">{{ p.projet }}</td>
-            <td>{{ p.affaire }}</td>
-            <td>{{ p.prestation }}</td>
-            <td class="droite">{{ p.nb_descriptions }}</td>
-            <td>{{ dateCourte(p.date_livraison) }}</td>
-            <td>
-              <span v-if="p.verrouille" class="etat verrou"><i class="bi bi-lock-fill" aria-hidden="true" /> Verrouillé</span>
-              <span v-else class="etat ouvert"><i class="bi bi-unlock-fill" aria-hidden="true" /> Débloqué</span>
-            </td>
-            <td class="texte-xs">
-              <template v-if="p.derniere_action">{{ p.derniere_action.action }} par {{ p.derniere_action.auteur }}, {{ formatDateHeure(p.derniere_action.date) }}
-                <span v-if="p.derniere_action.motif" class="texte-doux">« {{ p.derniere_action.motif }} »</span></template>
-              <span v-else class="texte-leger">—</span>
-            </td>
-            <td class="actions">
-              <template v-if="p.modifiable">
-                <UiBouton v-if="p.verrouille" petit icone="unlock" @click="demanderDeblocage(p)">Débloquer</UiBouton>
-                <UiBouton v-else petit variante="primaire" icone="lock" @click="rebloquer(p)">Rebloquer</UiBouton>
-              </template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+    <TableauDonnees ref="tableau" titre="Projets livrés" icone="box-seam" cle-stockage="parametres-livrable" :source="source"
+      :colonnes="colonnes" :filtres="filtres" :taille-page="25" :cliquable="false" placeholder-recherche="Projet, affaire, prestation"
+      vide-titre="Aucun projet livré" vide-texte="Un projet apparaît ici quand toutes ses lignes de feuille sont au statut qui active la note de rendement.">
+      <template #cellule-projet="{ ligne }"><span class="gras">{{ ligne.projet }}</span></template>
+      <template #cellule-date_livraison="{ ligne }">{{ dateCourte(ligne.date_livraison) }}</template>
+      <template #cellule-etat="{ ligne }">
+        <span v-if="ligne.verrouille" class="etat verrou"><i class="bi bi-lock-fill" aria-hidden="true" /> Verrouillé</span>
+        <span v-else class="etat ouvert"><i class="bi bi-unlock-fill" aria-hidden="true" /> Débloqué</span>
+      </template>
+      <template #cellule-derniere_action="{ ligne }">
+        <span v-if="ligne.derniere_action" class="texte-xs">{{ ligne.derniere_action.action }} par {{ ligne.derniere_action.auteur }},
+          {{ formatDateHeure(ligne.derniere_action.date) }}<span v-if="ligne.derniere_action.motif" class="texte-doux"> « {{ ligne.derniere_action.motif }} »</span></span>
+        <span v-else class="texte-leger">—</span>
+      </template>
+      <template #actions-ligne="{ ligne }">
+        <template v-if="ligne.modifiable">
+          <UiBouton v-if="ligne.verrouille" petit icone="unlock" @click.stop="demanderDeblocage(ligne)">Débloquer</UiBouton>
+          <UiBouton v-else petit variante="primaire" icone="lock" @click.stop="rebloquer(ligne)">Rebloquer</UiBouton>
+        </template>
+      </template>
+    </TableauDonnees>
 
     <section v-if="journal.length" class="carte carte-corps">
       <h2 class="titre-section"><i class="bi bi-clock-history" aria-hidden="true" /> Journal</h2>

@@ -46,8 +46,17 @@ créer, modifier, supprimer une feuille, importer des feuilles, exporter la list
 Ces droits portent sur **la feuille**, pas sur **ses données** : les membres et responsables saisissent toujours dans les
 lignes, et le créateur ou un responsable importe les données de la feuille.
 
-**Tableau Livraison** (sous-onglets **Type de paiement**, **Livraison** et **Livraison Sharepoint**) : modules **stricts** (badge « Strict ») : **même le
-superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livraison » et sur chaque sous-onglet voulu.
+**Tableau Livraison** : modules **stricts** (badge « Strict ») : **même le
+superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livraison » et sur chaque sous-onglet voulu :
+
+- **Type de paiement** : une ligne par prestation, avec son type de paiement (**Fixe**, **Horaire** ou **Quantité**),
+  choisi directement dans le tableau (droit Modifier) ;
+- **Livraison** et **Livraison Sharepoint** : une ligne par projet / commune **livré** (même règle que Paramètres >
+  Livrable). Les colonnes déjà connues sont remplies (affaire, responsables, projet, prestation, quantités, unité,
+  temps, date de livraison) ; les autres le seront quand leur fonctionnement sera défini.
+
+Tous ces tableaux, comme celui de Paramètres > Livrable, utilisent le composant des feuilles (pagination, filtres,
+colonnes, recherche, export).
 
 **Rendement > Notes** : chacun voit et exporte ses propres notes ; celles des autres seulement par un rôle (module
 « Rendement > Notes », périmètre de personnes).

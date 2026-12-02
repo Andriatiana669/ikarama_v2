@@ -20,7 +20,8 @@ const entrees = computed(() =>
 )
 
 const estActive = (entree: EntreeMenu): boolean =>
-  entree.route ? route.path.startsWith(entree.route) : !!entree.enfants?.some(estActive)
+  // Adresse exacte ou sous-page (« /a/livraison » n'est pas actif sur « /a/livraison-sharepoint »)
+  entree.route ? route.path === entree.route || route.path.startsWith(`${entree.route}/`) : !!entree.enfants?.some(estActive)
 
 // Groupes ouverts : celui de la page courante s'ouvre automatiquement
 const ouverts = reactive<Record<string, boolean>>({})

@@ -39,6 +39,10 @@ class Prestation(Ordonnable, Horodatage):
                            error_messages={'unique': 'Une prestation porte déjà ce nom.'})
     unite = models.CharField('unité', max_length=50)
 
+    # Tableau Livraison > Type de paiement : comment la prestation est payée
+    TYPES_PAIEMENT = [('FIXE', 'Fixe'), ('HORAIRE', 'Horaire'), ('QUANTITE', 'Quantité')]
+    type_paiement = models.CharField('type de paiement', max_length=10, choices=TYPES_PAIEMENT, blank=True, default='')
+
     class Meta:
         ordering = ['ordre', 'id']
         verbose_name = 'Prestation'
