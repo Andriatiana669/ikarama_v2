@@ -73,6 +73,7 @@ export const NAVIGATION: EntreeMenu[] = [
       { libelle: 'Type de paiement', icone: 'credit-card', route: '/tableau-livraison/type-de-paiement', module: 'tableau_livraison_paiement' },
       { libelle: 'Livraison', icone: 'box-arrow-right', route: '/tableau-livraison/livraison', module: 'tableau_livraison_livraison' },
       { libelle: 'Livraison Sharepoint', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint', module: 'tableau_livraison_sharepoint' },
+      { libelle: 'Données', icone: 'list-ul', route: '/tableau-livraison/donnees', module: 'tableau_livraison_donnees' },
     ],
   },
   {

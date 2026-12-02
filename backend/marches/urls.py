@@ -6,7 +6,8 @@ from . import views
 from .configurations import ConfigurationResponsablesViewSet
 from .duree import DureeEstimativeView, ExportDureeEstimativeView
 from .livrable import BasculerLivrableView, ExportLivrablesView, JournalLivrableView, LivrablesView
-from .tableau_livraison import ExportTableauLivraisonView, TableauLivraisonView, TypePaiementView
+from .tableau_livraison import (DonneesView, DonneeView, ExportTableauLivraisonView, ModifierSharepointView, TableauLivraisonView,
+                                TypePaiementView)
 
 router = SimpleRouter()
 router.register('affaires', views.AffaireViewSet, basename='affaire')
@@ -21,6 +22,9 @@ urlpatterns = [
     path('duree-estimative/', DureeEstimativeView.as_view(), name='duree-estimative'),
     path('livrables/', LivrablesView.as_view(), name='livrables'),
     path('tableau-livraison/types-paiement/<int:pk>/', TypePaiementView.as_view(), name='type-paiement'),
+    path('tableau-livraison/sharepoint/<int:pk>/', ModifierSharepointView.as_view(), name='sharepoint-modifier'),
+    path('tableau-livraison/donnees/', DonneesView.as_view(), name='tableau-livraison-donnees'),
+    path('tableau-livraison/donnees/<int:pk>/', DonneeView.as_view(), name='tableau-livraison-donnee'),
     *[path(f'tableau-livraison/{t}/', TableauLivraisonView.as_view(tableau=t), name=f'tableau-livraison-{t}')
       for t in ('types-paiement', 'sharepoint', 'livraison')],
     *[path(f'tableau-livraison/{t}/exporter/', ExportTableauLivraisonView.as_view(tableau=t), name=f'tableau-livraison-{t}-exporter')

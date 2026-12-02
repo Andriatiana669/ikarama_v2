@@ -6,7 +6,7 @@
   les colonnes dont le calcul n'est pas encore défini restent vides.
 -->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { tableauLivraisonApi } from '@/api'
 import type { TableauLivraison } from '@/api/marches'
@@ -15,7 +15,10 @@ import { sourceLocale } from '@/composables/sourceLocale'
 import { useAuthStore } from '@/store/auth'
 import type { ChampFormulaire, Colonne } from '@/types'
 import { formatNombre } from '@/utils/format'
+import ChoixRecherche from '@/components/formulaires/ChoixRecherche.vue'
 import EnTetePage from '@/components/ui/EnTetePage.vue'
+import UiBouton from '@/components/ui/UiBouton.vue'
+import type { DonneeTableau } from '@/api/marches'
 import TableauDonnees from '@/components/ui/TableauDonnees.vue'
 
 const route = useRoute()
@@ -25,6 +28,7 @@ const ONGLETS = [
   { cle: 'paiement', libelle: 'Type de paiement', icone: 'credit-card', route: '/tableau-livraison/type-de-paiement', module: 'tableau_livraison_paiement', tableau: 'types-paiement' as TableauLivraison },
   { cle: 'livraison', libelle: 'Livraison', icone: 'box-arrow-right', route: '/tableau-livraison/livraison', module: 'tableau_livraison_livraison', tableau: 'livraison' as TableauLivraison },
   { cle: 'sharepoint', libelle: 'Livraison Sharepoint', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint', module: 'tableau_livraison_sharepoint', tableau: 'sharepoint' as TableauLivraison },
+  { cle: 'donnees', libelle: 'Données', icone: 'list-ul', route: '/tableau-livraison/donnees', module: 'tableau_livraison_donnees', tableau: null },
 ]
 const onglets = computed(() => ONGLETS.filter((o) => auth.peut('voir', o.module)))
 const actif = computed(() => ONGLETS.find((o) => o.cle === route.meta.onglet) ?? ONGLETS[0]!)
@@ -65,10 +69,77 @@ const colonnesSharepoint: Colonne[] = [
   { cle: 'date_livraison', libelle: 'Date de livraison', triable: true },
   { cle: 'date_livraison_initiale', libelle: 'Date de livraison initiale', triable: true },
   { cle: 'difference', libelle: 'Différence', triable: true, alignement: 'droite' },
-  { cle: 'factures', libelle: 'Factures' },
+  { cle: 'factures', libelle: 'Factures', triable: true, cleExport: 'factures_libelle' },
   { cle: 'commentaires', libelle: 'Commentaires' },
-  { cle: 'semaine', libelle: 'Semaine', triable: true },
+  { cle: 'semaine', libelle: 'Semaine', triable: true, cleExport: 'semaine_libelle' },
 ]
+
+// Saisies (droit Modifier) : listes déroulantes avec recherche ; la ligne revient recalculée (rendement, différence)
+const peutModifierSharepoint = computed(() => auth.peut('modifier', 'tableau_livraison_sharepoint'))
+const agences = ref<DonneeTableau[]>([])
+async function chargerAgences() {
+  if (!auth.peut('voir', 'tableau_livraison_sharepoint') && !auth.peut('voir', 'tableau_livraison_donnees')) return
+  try {
+    agences.value = await tableauLivraisonApi.donnees('AGENCE')
+  } catch {
+    agences.value = []
+  }
+}
+onMounted(chargerAgences)
+const optionsAgences = computed(() => agences.value.map((a) => ({ valeur: a.id, libelle: a.valeur })))
+const optionsSemaines = Array.from({ length: 52 }, (_, i) => ({ valeur: i + 1, libelle: `S${i + 1}` }))
+const NOMS_MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+const optionsMois = (() => {
+  const annee = new Date().getFullYear()
+  const liste: { valeur: string; libelle: string }[] = []
+  for (let a = annee + 2; a >= annee - 3; a--) for (let m = 12; m >= 1; m--) liste.push({ valeur: `${a}-${String(m).padStart(2, '0')}`, libelle: `${NOMS_MOIS[m - 1]} ${a}` })
+  return liste
+})()
+async function enregistrerSharepoint(ligne: Record<string, unknown>, champ: string, valeur: unknown) {
+  try {
+    Object.assign(ligne, await tableauLivraisonApi.modifierSharepoint(ligne.id as number, { [champ]: valeur }))
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+/** Différence (jours) : positive #FFC7CE, négative #92D050, 0 #00B050 */
+const couleurDifference = (d: unknown) => (typeof d !== 'number' ? undefined : d > 0 ? '#FFC7CE' : d < 0 ? '#92D050' : '#00B050')
+
+// --- Données (listes de choix) ------------------------------------------------------------------------------
+const peutModifierDonnees = computed(() => auth.peut('modifier', 'tableau_livraison_donnees'))
+const nouvelleAgence = ref('')
+const enEdition = ref<{ id: number; valeur: string } | null>(null)
+async function ajouterAgence() {
+  const valeur = nouvelleAgence.value.trim()
+  if (!valeur) return
+  try {
+    await tableauLivraisonApi.ajouterDonnee(valeur)
+    nouvelleAgence.value = ''
+    await chargerAgences()
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+async function renommerAgence() {
+  if (!enEdition.value) return
+  try {
+    await tableauLivraisonApi.modifierDonnee(enEdition.value.id, enEdition.value.valeur)
+    enEdition.value = null
+    await chargerAgences()
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+async function supprimerAgence(a: DonneeTableau) {
+  if (!window.confirm(`Supprimer l’agence « ${a.valeur} » ? Les lignes qui l’utilisent repasseront à vide.`)) return
+  try {
+    await tableauLivraisonApi.supprimerDonnee(a.id)
+    await chargerAgences()
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+watch(() => actif.value.cle, (c) => (c === 'donnees' || c === 'sharepoint') && chargerAgences())
 
 // --- Livraison -------------------------------------------------------------------------------------------
 const colonnesLivraison: Colonne[] = [
@@ -88,7 +159,7 @@ const colonnesLivraison: Colonne[] = [
 
 // --- Source du tableau actif (rechargée à chaque changement d'onglet grâce à :key) -------------------------
 const source = computed(() => {
-  const tableau = actif.value.tableau
+  const tableau = actif.value.tableau ?? 'types-paiement'
   return sourceLocale(() => tableauLivraisonApi.lister<Record<string, unknown> & { id: number }>(tableau), {
     recherche: tableau === 'types-paiement' ? ['prestation', 'type_paiement_libelle']
       : ['prestation', 'num_affaire', 'nom_affaire', 'projet', 'commune_ou_semaine', 'responsable'],
@@ -96,7 +167,7 @@ const source = computed(() => {
     exporter: auth.peut('exporter', actif.value.module) ? (_p, colonnes, nom) => tableauLivraisonApi.exporter(tableau, colonnes, nom) : undefined,
   })
 })
-const colonnes = computed(() => ({ 'types-paiement': colonnesPaiement, sharepoint: colonnesSharepoint, livraison: colonnesLivraison })[actif.value.tableau])
+const colonnes = computed(() => ({ 'types-paiement': colonnesPaiement, sharepoint: colonnesSharepoint, livraison: colonnesLivraison })[actif.value.tableau ?? 'types-paiement'])
 const filtres = computed(() => (actif.value.tableau === 'types-paiement' ? filtresPaiement : []))
 const date = (d: unknown) => (typeof d === 'string' && d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '')
 const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
@@ -105,14 +176,41 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
 <template>
   <div class="page page-large pile">
     <EnTetePage titre="Tableau Livraison" :description="actif.cle === 'paiement' ? 'Le type de paiement de chaque prestation : Fixe, Horaire ou Quantité.'
-      : 'Une ligne par projet / commune livré (toutes ses lignes au statut qui active la note de rendement).'" />
+      : actif.cle === 'donnees' ? 'Les listes de choix du Tableau Livraison.'
+        : 'Une ligne par projet / commune livré (toutes ses lignes au statut qui active la note de rendement).'" />
     <nav class="onglets" aria-label="Sous-onglets du Tableau Livraison">
       <RouterLink v-for="o in onglets" :key="o.cle" :to="o.route" class="onglet" :class="{ actif: o.cle === actif.cle }">
         <i :class="`bi bi-${o.icone}`" aria-hidden="true" /> {{ o.libelle }}
       </RouterLink>
     </nav>
 
-    <TableauDonnees :key="actif.cle" :titre="actif.libelle" :icone="actif.icone" :cle-stockage="`tableau-livraison-${actif.cle}`"
+    <!-- Données : listes de choix (agences) -->
+    <section v-if="actif.cle === 'donnees'" class="carte carte-corps donnees">
+      <h2 class="titre-section"><i class="bi bi-building" aria-hidden="true" /> Agences <span class="texte-xs texte-doux">(liste « Agence » de Livraison SharePoint)</span></h2>
+      <form v-if="peutModifierDonnees" class="ajout" @submit.prevent="ajouterAgence">
+        <input v-model="nouvelleAgence" class="saisie" maxlength="150" placeholder="Nouvelle agence" aria-label="Nouvelle agence" />
+        <UiBouton type="submit" variante="primaire" icone="plus-lg" :desactive="!nouvelleAgence.trim()">Ajouter</UiBouton>
+      </form>
+      <p v-if="!agences.length" class="texte-petit texte-doux">Aucune agence pour le moment.</p>
+      <ul v-else class="liste-donnees">
+        <li v-for="a in agences" :key="a.id">
+          <form v-if="enEdition?.id === a.id" class="ajout" @submit.prevent="renommerAgence">
+            <input v-model="enEdition.valeur" class="saisie" maxlength="150" aria-label="Nom de l’agence" />
+            <UiBouton type="submit" petit variante="primaire" icone="check-lg">Enregistrer</UiBouton>
+            <UiBouton petit @click="enEdition = null">Annuler</UiBouton>
+          </form>
+          <template v-else>
+            <span class="gras">{{ a.valeur }}</span>
+            <span v-if="peutModifierDonnees" class="actions-donnee">
+              <UiBouton variante="fantome" petit icone="pencil" icone-seule @click="enEdition = { id: a.id, valeur: a.valeur }">Renommer {{ a.valeur }}</UiBouton>
+              <UiBouton variante="fantome" petit icone="trash" icone-seule @click="supprimerAgence(a)">Supprimer {{ a.valeur }}</UiBouton>
+            </span>
+          </template>
+        </li>
+      </ul>
+    </section>
+
+    <TableauDonnees v-else :key="actif.cle" :titre="actif.libelle" :icone="actif.icone" :cle-stockage="`tableau-livraison-${actif.cle}`"
       :source="source" :colonnes="colonnes" :filtres="filtres" :taille-page="25" :cliquable="false"
       :vide-titre="actif.cle === 'paiement' ? 'Aucune prestation' : 'Aucun projet / commune livré'"
       :vide-texte="actif.cle === 'paiement' ? 'Les prestations se créent dans Marchés > Ajouter un marché.' : 'Un projet apparaît ici quand toutes ses lignes de feuille sont au statut qui active la note de rendement.'">
@@ -130,8 +228,47 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
       <template #cellule-quantite="{ ligne }">{{ nombre(ligne.quantite) }}</template>
       <template #cellule-temps="{ ligne }">{{ typeof ligne.temps === 'number' ? `${nombre(ligne.temps)} h` : '' }}</template>
       <template #cellule-date_livraison="{ ligne }">{{ date(ligne.date_livraison) }}</template>
+      <!-- Livraison SharePoint : saisies -->
+      <template v-if="actif.cle === 'sharepoint'" #cellule-agence="{ ligne }">
+        <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.agence_id as number | null)" :options="optionsAgences" :libelle="`Agence de ${ligne.projet}`"
+          placeholder="Choisir" @choisi="(v) => enregistrerSharepoint(ligne, 'agence', v)" />
+        <span v-else>{{ ligne.agence }}</span>
+      </template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-responsable="{ ligne }">
+        <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.responsable_id as number | null)" :libelle="`Responsable de ${ligne.projet}`"
+          :options="(ligne.responsables as { id: number; identifiant: string; nom_affiche: string }[]).map((r) => ({ valeur: r.id, libelle: r.identifiant, detail: r.nom_affiche }))"
+          placeholder="Choisir" @choisi="(v) => enregistrerSharepoint(ligne, 'responsable', v)" />
+        <span v-else>{{ ligne.responsable }}</span>
+      </template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-rendement="{ ligne }">{{ nombre(ligne.rendement) }}</template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-date_livraison_initiale="{ ligne }">
+        <input v-if="peutModifierSharepoint" class="saisie date-initiale" type="date" :value="ligne.date_livraison_initiale ?? ''"
+          :aria-label="`Date de livraison initiale de ${ligne.projet}`" @click.stop @change="enregistrerSharepoint(ligne, 'date_livraison_initiale', ($event.target as HTMLInputElement).value || null)" />
+        <span v-else>{{ date(ligne.date_livraison_initiale) }}</span>
+      </template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-difference="{ ligne }">
+        <span v-if="typeof ligne.difference === 'number'" class="difference" :style="{ background: couleurDifference(ligne.difference) }">{{ ligne.difference }}</span>
+      </template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-factures="{ ligne }">
+        <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.factures as string) || null" :options="optionsMois" :libelle="`Factures de ${ligne.projet}`"
+          placeholder="—" @choisi="(v) => enregistrerSharepoint(ligne, 'factures', v ?? '')" />
+        <span v-else>{{ ligne.factures_libelle }}</span>
+      </template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-commentaires="{ ligne }">
+        <input v-if="peutModifierSharepoint" class="saisie commentaire" :value="ligne.commentaires" maxlength="5000" :aria-label="`Commentaires de ${ligne.projet}`"
+          @click.stop @change="enregistrerSharepoint(ligne, 'commentaires', ($event.target as HTMLInputElement).value)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+        <span v-else>{{ ligne.commentaires }}</span>
+      </template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-semaine="{ ligne }">
+        <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.semaine as number | null)" :options="optionsSemaines" :libelle="`Semaine de ${ligne.projet}`"
+          placeholder="—" @choisi="(v) => enregistrerSharepoint(ligne, 'semaine', v)" />
+        <span v-else>{{ ligne.semaine_libelle }}</span>
+      </template>
     </TableauDonnees>
-    <p v-if="actif.cle !== 'paiement'" class="texte-xs texte-doux">Les colonnes vides seront calculées quand leur fonctionnement sera défini.</p>
+    <p v-if="actif.cle === 'livraison'" class="texte-xs texte-doux">Les colonnes vides seront calculées quand leur fonctionnement sera défini.</p>
+    <p v-if="actif.cle === 'sharepoint'" class="texte-xs texte-doux">Rendement = Quantités ÷ Temps × heures par jour ; Différence = Date de livraison initiale − Date de livraison
+      (jours) : <span class="difference" style="background:#FFC7CE">positive</span> <span class="difference" style="background:#92D050">négative</span>
+      <span class="difference" style="background:#00B050">0</span>.</p>
   </div>
 </template>
 
@@ -141,4 +278,14 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
 .onglet { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 3px solid transparent; color: var(--texte-doux); font-weight: 600; text-decoration: none; }
 .onglet.actif { border-bottom-color: var(--rouge); color: var(--marine); }
 .choix-type { min-width: 170px; height: 32px; }
+.date-initiale { width: 150px; height: 32px; }
+.commentaire { min-width: 200px; height: 32px; }
+.difference { display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 4px; color: #1f2937; font-weight: 800; text-align: center; }
+.donnees { display: flex; flex-direction: column; gap: var(--e3); max-width: 720px; }
+.titre-section { display: flex; align-items: baseline; gap: var(--e2); font-size: var(--taille-m); color: var(--marine); }
+.ajout { display: flex; gap: var(--e2); align-items: center; }
+.ajout .saisie { flex: 1; }
+.liste-donnees { list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.liste-donnees li { display: flex; align-items: center; justify-content: space-between; gap: var(--e2); padding: 6px 10px; border-radius: var(--rayon-s); background: var(--surface-douce); }
+.liste-donnees li form { flex: 1; }
 </style>

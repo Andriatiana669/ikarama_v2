@@ -53,6 +53,11 @@ const routes: RouteRecordRaw[] = [
     meta: { titre: 'Livraison Sharepoint', section: 'Tableau Livraison', module: 'tableau_livraison_sharepoint', moduleParent: 'tableau_livraison', onglet: 'sharepoint' },
   },
   {
+    path: '/tableau-livraison/donnees',
+    component: () => import('@/views/livraison/TableauLivraison.vue'),
+    meta: { titre: 'Données', section: 'Tableau Livraison', module: 'tableau_livraison_donnees', moduleParent: 'tableau_livraison', onglet: 'donnees' },
+  },
+  {
     path: '/planning-projet',
     component: () => import('@/views/planning/PlanningProjet.vue'),
     meta: { titre: 'Planning Projet', module: 'planning_projet' },

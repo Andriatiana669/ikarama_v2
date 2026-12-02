@@ -514,5 +514,19 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
                                            format='json').data['type_paiement_libelle'], 'Horaire')
         self.assertEqual(self.client.get('/api/marches/tableau-livraison/types-paiement/').data[0]['type_paiement'], 'HORAIRE')
         ligne = self.client.get('/api/marches/tableau-livraison/sharepoint/').data[0]
-        self.assertEqual((ligne['projet'], ligne['quantite'], ligne['responsable'], ligne['num_affaire']), ('Commune 1', 600.0, 'PR00001_Jean', 'AF-01'))
+        self.assertEqual((ligne['projet'], ligne['quantite'], ligne['responsable'], ligne['num_affaire']), ('Commune 1', 600.0, '', 'AF-01'))
+        self.assertEqual([r['identifiant'] for r in ligne['responsables']], ['PR00001_Jean'])     # choix proposés
         self.assertEqual(self.client.get('/api/marches/tableau-livraison/livraison/').status_code, 403)   # pas ce sous-onglet
+        # Livraison SharePoint : saisies, rendement et différence
+        for module, action in (('tableau_livraison_sharepoint', 'modifier'), ('tableau_livraison_donnees', 'voir'), ('tableau_livraison_donnees', 'modifier')):
+            DroitRole.objects.create(role=role, module=module, action=action, perimetre='TOUS')
+        agence = self.client.post('/api/marches/tableau-livraison/donnees/', {'valeur': 'Antananarivo'}, format='json').data
+        autre = Employe.objects.create(code_barre='PR9', nom='Autre', prenom='Autre')
+        url = f'/api/marches/tableau-livraison/sharepoint/{projet.id}/'
+        self.assertEqual(self.client.patch(url, {'responsable': autre.id}, format='json').status_code, 400)   # pas responsable de l'affaire
+        self.assertEqual(self.client.patch(url, {'semaine': 53}, format='json').status_code, 400)
+        ligne = self.client.patch(url, {'agence': agence['id'], 'responsable': moi.id, 'factures': '2026-12', 'semaine': 51,
+                                        'commentaires': 'RAS', 'date_livraison_initiale': '2027-01-02'}, format='json').data
+        self.assertEqual((ligne['agence'], ligne['responsable'], ligne['factures_libelle'], ligne['semaine_libelle'], ligne['difference']),
+                         ('Antananarivo', 'PR00001_Jean', 'Décembre 2026', 'S51', 2))     # 02/01/2027 − 31/12/2026
+        self.assertIsNone(ligne['rendement'])                                              # pas de temps pointé

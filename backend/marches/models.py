@@ -347,3 +347,37 @@ class JournalLivrable(models.Model):
         verbose_name = 'Journal des livrables'
         verbose_name_plural = 'Journal des livrables'
         ordering = ['-date', '-id']
+
+
+class DonneeTableauLivraison(models.Model):
+    """Tableau Livraison > Données : les listes de choix (ex. les agences de Livraison SharePoint)."""
+    AGENCE = 'AGENCE'
+    CATEGORIES = [(AGENCE, 'Agence')]
+    categorie = models.CharField(max_length=20, choices=CATEGORIES, default=AGENCE)
+    valeur = models.CharField(max_length=150)
+    ordre = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        verbose_name = 'Donnée du Tableau Livraison'
+        verbose_name_plural = 'Données du Tableau Livraison'
+        ordering = ['categorie', 'ordre', 'valeur']
+        constraints = [models.UniqueConstraint(fields=['categorie', 'valeur'], name='donnee_tableau_unique')]
+
+    def __str__(self):
+        return self.valeur
+
+
+class LivraisonSharepoint(models.Model):
+    """Tableau Livraison > Livraison SharePoint : ce qui est saisi pour un projet / une commune livré."""
+    projet = models.OneToOneField(Projet, on_delete=models.CASCADE, related_name='livraison_sharepoint')
+    agence = models.ForeignKey(DonneeTableauLivraison, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    responsable = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    factures = models.DateField('factures (mois)', null=True, blank=True)        # le 1er du mois choisi
+    commentaires = models.TextField(blank=True, default='')
+    semaine = models.PositiveSmallIntegerField(null=True, blank=True)             # 1 à 52
+    date_livraison_initiale = models.DateField(null=True, blank=True)
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Livraison SharePoint'
+        verbose_name_plural = 'Livraisons SharePoint'

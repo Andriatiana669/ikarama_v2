@@ -6,7 +6,14 @@ Tableau Livraison (modules STRICTS : même le superadmin a besoin d'un rôle, su
   PATCH tableau-livraison/types-paiement/<id>/  {type_paiement: FIXE|HORAIRE|QUANTITE|""}     (Modifier)
   GET   tableau-livraison/sharepoint/                     une ligne par projet / commune livré (Livraison SharePoint)
   GET   tableau-livraison/livraison/                      une ligne par projet / commune livré (Livraison)
+  PATCH tableau-livraison/sharepoint/<projet>/  {agence, responsable, factures (AAAA-MM), commentaires,
+                                                 semaine (1-52), date_livraison_initiale}         (Modifier)
+  GET/POST/PATCH/DELETE tableau-livraison/donnees/       listes de choix (agences)    (Tableau Livraison > Données)
   GET   tableau-livraison/<tableau>/exporter/?colonnes=   le tableau en Excel (Exporter)
+
+Livraison SharePoint :
+  Rendement  = Quantités ÷ Temps × heures par jour (Paramètres > Rendement & Note)
+  Différence = Date de livraison initiale − Date de livraison (jours) : positive #FFC7CE, négative #92D050, 0 #00B050
 
 « Livré » : même règle que Paramètres > Livrable (toutes les lignes au statut qui active la note de rendement).
 Les colonnes dont le calcul n'est pas encore défini restent vides.
@@ -26,7 +33,12 @@ from .models import Prestation, Projet
 
 ONGLET = 'tableau_livraison'
 MODULES = {'types-paiement': 'tableau_livraison_paiement', 'sharepoint': 'tableau_livraison_sharepoint',
-           'livraison': 'tableau_livraison_livraison'}
+           'livraison': 'tableau_livraison_livraison', 'donnees': 'tableau_livraison_donnees'}
+MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+
+
+def mois_annee(jour):
+    return f'{MOIS[jour.month - 1]} {jour.year}' if jour else ''
 
 
 def verifier_onglet(user, tableau, action='voir'):
@@ -49,18 +61,39 @@ def projets_livres_details():
 
 
 def lignes_sharepoint():
+    from rendements.models import ParametresRendement
+
+    from .models import LivraisonSharepoint
+    h = float(ParametresRendement.actuels().heures_par_jour)
     projets, temps = projets_livres_details()
-    return [{
-        'id': p.id,
-        'agence': '',
-        'responsable': ', '.join(r.identifiant for r in p.affaire.responsables.all()),
-        'num_affaire': p.affaire.num_affaire, 'nom_affaire': p.affaire.nom, 'projet': p.nom, 'prestation': p.prestation.nom,
-        'quantite': _nombre(p.quantite_totale), 'unite': p.prestation.unite,
-        'temps': _nombre(Decimal(temps.get(p.id, {}).get('temps') or 0)) if temps.get(p.id, {}).get('temps') else None,
-        'rendement': None,
-        'date_livraison': p.date_livraison.isoformat() if p.date_livraison else None,
-        'date_livraison_initiale': None, 'difference': None, 'factures': '', 'commentaires': '', 'semaine': '',
-    } for p in projets]
+    saisies = {l.projet_id: l for l in LivraisonSharepoint.objects.filter(projet__in=projets).select_related('agence', 'responsable')}
+    lignes = []
+    for p in projets:
+        l = saisies.get(p.id)
+        heures = temps.get(p.id, {}).get('temps')
+        heures = float(heures) if heures else None
+        quantite = _nombre(p.quantite_totale)
+        initiale = l.date_livraison_initiale if l else None
+        difference = (initiale - p.date_livraison).days if initiale and p.date_livraison else None
+        responsables = list(p.affaire.responsables.all())
+        lignes.append({
+            'id': p.id,
+            'agence': l.agence.valeur if l and l.agence else '', 'agence_id': l.agence_id if l else None,
+            # Un seul responsable, choisi parmi les responsables de l'affaire
+            'responsable': l.responsable.identifiant if l and l.responsable else '', 'responsable_id': l.responsable_id if l else None,
+            'responsables': [{'id': r.id, 'identifiant': r.identifiant, 'nom_affiche': r.nom_affiche} for r in responsables],
+            'num_affaire': p.affaire.num_affaire, 'nom_affaire': p.affaire.nom, 'projet': p.nom, 'prestation': p.prestation.nom,
+            'quantite': quantite, 'unite': p.prestation.unite, 'temps': heures,
+            'rendement': round(quantite / heures * h, 2) if quantite is not None and heures else None,
+            'date_livraison': p.date_livraison.isoformat() if p.date_livraison else None,
+            'date_livraison_initiale': initiale.isoformat() if initiale else None,
+            'difference': difference,
+            'factures': l.factures.strftime('%Y-%m') if l and l.factures else '',
+            'factures_libelle': mois_annee(l.factures) if l else '',
+            'commentaires': l.commentaires if l else '',
+            'semaine': l.semaine if l else None, 'semaine_libelle': f'S{l.semaine}' if l and l.semaine else '',
+        })
+    return lignes
 
 
 def lignes_livraison():
@@ -103,6 +136,9 @@ class ExportTableauLivraisonView(APIView):
         if not colonnes:
             colonnes = [{'cle': k, 'libelle': k} for k in (lignes[0].keys() if lignes else [])]
         noms = {'types-paiement': 'Type de paiement', 'sharepoint': 'Livraison SharePoint', 'livraison': 'Livraison'}
+        if self.tableau == 'sharepoint':   # libellés lisibles dans le fichier
+            for l in lignes:
+                l['factures'], l['semaine'] = l['factures_libelle'], l['semaine_libelle']
         return reponse_excel(noms[self.tableau], colonnes, lignes)
 
 
@@ -119,3 +155,100 @@ class TypePaiementView(APIView):
         prestation.save(update_fields=['type_paiement'])
         return Response({'id': prestation.id, 'type_paiement': valeur,
                          'type_paiement_libelle': prestation.get_type_paiement_display() if valeur else ''})
+
+
+
+class ModifierSharepointView(APIView):
+    """Saisie d'une ligne de Livraison SharePoint (droit Modifier)."""
+
+    def patch(self, request, pk):
+        from datetime import date as Date
+
+        from utilisateurs.models import Employe
+
+        from .models import DonneeTableauLivraison, LivraisonSharepoint
+        verifier_onglet(request.user, 'sharepoint', 'modifier')
+        projet = Projet.objects.select_related('affaire').filter(pk=pk, pk__in=projets_livres()).first()
+        if projet is None:
+            return Response({'detail': 'Projet livré introuvable.'}, status=404)
+        ligne, _ = LivraisonSharepoint.objects.get_or_create(projet=projet)
+        d = request.data
+        erreur = lambda champ, message: Response({'detail': message, 'erreurs': {champ: [message]}}, status=400)
+        if 'agence' in d:
+            ligne.agence = DonneeTableauLivraison.objects.filter(pk=d['agence'], categorie='AGENCE').first() if d['agence'] else None
+            if d['agence'] and ligne.agence is None:
+                return erreur('agence', 'Agence inconnue (Tableau Livraison > Données).')
+        if 'responsable' in d:
+            ligne.responsable = Employe.objects.filter(pk=d['responsable']).first() if d['responsable'] else None
+            if ligne.responsable and not projet.affaire.responsables.filter(pk=ligne.responsable.pk).exists():
+                return erreur('responsable', 'Choisissez un des responsables de l’affaire.')
+        if 'factures' in d:
+            texte = str(d['factures'] or '')
+            try:
+                ligne.factures = Date(int(texte[:4]), int(texte[5:7]), 1) if texte else None
+            except ValueError:
+                return erreur('factures', 'Mois attendu au format AAAA-MM.')
+        if 'commentaires' in d:
+            ligne.commentaires = str(d['commentaires'] or '')[:5000]
+        if 'semaine' in d:
+            semaine = d['semaine']
+            if semaine not in (None, '') and not (str(semaine).isdigit() and 1 <= int(semaine) <= 52):
+                return erreur('semaine', 'Semaine de S1 à S52.')
+            ligne.semaine = int(semaine) if semaine not in (None, '') else None
+        if 'date_livraison_initiale' in d:
+            try:
+                ligne.date_livraison_initiale = Date.fromisoformat(d['date_livraison_initiale']) if d['date_livraison_initiale'] else None
+            except ValueError:
+                return erreur('date_livraison_initiale', 'Date invalide.')
+        ligne.save()
+        return Response(next(l for l in lignes_sharepoint() if l['id'] == projet.id))
+
+
+class DonneesView(APIView):
+    """Tableau Livraison > Données : les agences (liste de choix de Livraison SharePoint)."""
+
+    def get(self, request):
+        from .models import DonneeTableauLivraison
+        # Lecture : aussi pour remplir la liste « Agence » de Livraison SharePoint
+        verifier(request.user, ONGLET, 'voir')
+        from autorisations.droits import peut
+        if not (peut(request.user, MODULES['donnees'], 'voir') or peut(request.user, MODULES['sharepoint'], 'voir')):
+            verifier(request.user, MODULES['donnees'], 'voir')
+        categorie = request.query_params.get('categorie', 'AGENCE')
+        return Response([{'id': x.id, 'categorie': x.categorie, 'valeur': x.valeur, 'ordre': x.ordre}
+                         for x in DonneeTableauLivraison.objects.filter(categorie=categorie)])
+
+    def post(self, request):
+        from .models import DonneeTableauLivraison
+        verifier_onglet(request.user, 'donnees', 'modifier')
+        valeur = str(request.data.get('valeur') or '').strip()
+        categorie = request.data.get('categorie', 'AGENCE')
+        if not valeur:
+            return Response({'detail': 'Indiquez une valeur.', 'erreurs': {'valeur': ['Indiquez une valeur.']}}, status=400)
+        if DonneeTableauLivraison.objects.filter(categorie=categorie, valeur__iexact=valeur).exists():
+            return Response({'detail': 'Cette valeur existe déjà.', 'erreurs': {'valeur': ['Cette valeur existe déjà.']}}, status=400)
+        x = DonneeTableauLivraison.objects.create(categorie=categorie, valeur=valeur)
+        return Response({'id': x.id, 'categorie': x.categorie, 'valeur': x.valeur, 'ordre': x.ordre}, status=201)
+
+
+class DonneeView(APIView):
+    def patch(self, request, pk):
+        from .models import DonneeTableauLivraison
+        verifier_onglet(request.user, 'donnees', 'modifier')
+        x = DonneeTableauLivraison.objects.filter(pk=pk).first()
+        if x is None:
+            return Response({'detail': 'Introuvable.'}, status=404)
+        valeur = str(request.data.get('valeur') or '').strip()
+        if not valeur:
+            return Response({'detail': 'Indiquez une valeur.'}, status=400)
+        if DonneeTableauLivraison.objects.filter(categorie=x.categorie, valeur__iexact=valeur).exclude(pk=x.pk).exists():
+            return Response({'detail': 'Cette valeur existe déjà.'}, status=400)
+        x.valeur = valeur
+        x.save(update_fields=['valeur'])
+        return Response({'id': x.id, 'categorie': x.categorie, 'valeur': x.valeur, 'ordre': x.ordre})
+
+    def delete(self, request, pk):
+        from .models import DonneeTableauLivraison
+        verifier_onglet(request.user, 'donnees', 'modifier')
+        DonneeTableauLivraison.objects.filter(pk=pk).delete()   # les lignes qui l'utilisaient repassent à « vide »
+        return Response(status=204)

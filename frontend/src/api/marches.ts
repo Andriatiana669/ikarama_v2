@@ -99,6 +99,7 @@ export const livrablesApi = {
 
 // Tableau Livraison (modules stricts) : Type de paiement, Livraison SharePoint, Livraison
 export type TableauLivraison = 'types-paiement' | 'sharepoint' | 'livraison'
+export interface DonneeTableau { id: number; categorie: string; valeur: string; ordre: number }
 export const tableauLivraisonApi = {
   lister: async <T = Record<string, unknown>>(tableau: TableauLivraison): Promise<T[]> =>
     (await apiClient.get(`/marches/tableau-livraison/${tableau}/`)).data,
@@ -109,4 +110,15 @@ export const tableauLivraisonApi = {
   },
   modifierTypePaiement: async (prestation: Identifiant, type_paiement: string) =>
     (await apiClient.patch(`/marches/tableau-livraison/types-paiement/${prestation}/`, { type_paiement })).data,
+  /** Livraison SharePoint : saisie d'une ligne (renvoie la ligne recalculée) */
+  modifierSharepoint: async (projet: Identifiant, donnees: Record<string, unknown>): Promise<Record<string, unknown>> =>
+    (await apiClient.patch(`/marches/tableau-livraison/sharepoint/${projet}/`, donnees)).data,
+  /** Tableau Livraison > Données : listes de choix (agences) */
+  donnees: async (categorie = 'AGENCE'): Promise<DonneeTableau[]> => (await apiClient.get('/marches/tableau-livraison/donnees/', { params: { categorie } })).data,
+  ajouterDonnee: async (valeur: string, categorie = 'AGENCE'): Promise<DonneeTableau> =>
+    (await apiClient.post('/marches/tableau-livraison/donnees/', { valeur, categorie })).data,
+  modifierDonnee: async (id: number, valeur: string): Promise<DonneeTableau> => (await apiClient.patch(`/marches/tableau-livraison/donnees/${id}/`, { valeur })).data,
+  supprimerDonnee: async (id: number) => {
+    await apiClient.delete(`/marches/tableau-livraison/donnees/${id}/`)
+  },
 }

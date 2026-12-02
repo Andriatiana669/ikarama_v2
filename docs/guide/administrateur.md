@@ -52,8 +52,12 @@ superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livr
 - **Type de paiement** : une ligne par prestation, avec son type de paiement (**Fixe**, **Horaire** ou **Quantité**),
   choisi directement dans le tableau (droit Modifier) ;
 - **Livraison** et **Livraison Sharepoint** : une ligne par projet / commune **livré** (même règle que Paramètres >
-  Livrable). Les colonnes déjà connues sont remplies (affaire, responsables, projet, prestation, quantités, unité,
-  temps, date de livraison) ; les autres le seront quand leur fonctionnement sera défini.
+  Livrable). Dans **Livraison Sharepoint** (droit Modifier pour saisir) : **Agence** (liste des Données),
+  **Responsable** (un des responsables de l'affaire), **Factures** (mois et année), **Commentaires**, **Semaine** (S1 à
+  S52) et **Date de livraison initiale** se saisissent dans le tableau ; **Rendement** = Quantités ÷ Temps × heures par
+  jour ; **Différence** = Date de livraison initiale − Date de livraison, en jours (positive : #FFC7CE, négative :
+  #92D050, 0 : #00B050). Toutes les listes déroulantes ont une barre de recherche ;
+- **Données** : les listes de choix (les agences), à ajouter, renommer ou supprimer (droit Modifier).
 
 Tous ces tableaux, comme celui de Paramètres > Livrable, utilisent le composant des feuilles (pagination, filtres,
 colonnes, recherche, export).
