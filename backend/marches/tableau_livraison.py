@@ -6,14 +6,17 @@ Tableau Livraison (modules STRICTS : même le superadmin a besoin d'un rôle, su
   PATCH tableau-livraison/types-paiement/<id>/  {type_paiement: FIXE|HORAIRE|QUANTITE|""}     (Modifier)
   GET   tableau-livraison/sharepoint/                     une ligne par projet / commune livré (Livraison SharePoint)
   GET   tableau-livraison/livraison/                      une ligne par projet / commune livré (Livraison)
-  PATCH tableau-livraison/sharepoint/<projet>/  {agence, responsable, factures (AAAA-MM), commentaires,
-                                                 semaine (1-52), date_livraison_initiale}         (Modifier)
+  PATCH tableau-livraison/sharepoint/<projet>/  {agence, responsable, factures (AAAA-MM), commentaires, semaine (1-52)}
+                                                                                                (Modifier)
+  GET/PUT tableau-livraison/parametres/   couleurs de la Différence et des groupes « Factures »  (Données)
   GET/POST/PATCH/DELETE tableau-livraison/donnees/       listes de choix (agences)    (Tableau Livraison > Données)
   GET   tableau-livraison/<tableau>/exporter/?colonnes=   le tableau en Excel (Exporter)
 
 Livraison SharePoint :
   Rendement  = Quantités ÷ Temps × heures par jour (Paramètres > Rendement & Note)
-  Différence = Date de livraison initiale − Date de livraison (jours) : positive #FFC7CE, négative #92D050, 0 #00B050
+  Différence = Date de livraison initiale − Date de livraison (jours), couleurs réglables dans Données
+  Les deux dates viennent du projet (Marchés > Projets / Communes) : elles se mettent à jour toutes seules.
+  Lignes groupées par mois de facturation (une couleur par mois, réglable dans Données).
 
 « Livré » : même règle que Paramètres > Livrable (toutes les lignes au statut qui active la note de rendement).
 Les colonnes dont le calcul n'est pas encore défini restent vides.
@@ -73,7 +76,7 @@ def lignes_sharepoint():
         heures = temps.get(p.id, {}).get('temps')
         heures = float(heures) if heures else None
         quantite = _nombre(p.quantite_totale)
-        initiale = l.date_livraison_initiale if l else None
+        initiale = p.date_livraison_initiale
         difference = (initiale - p.date_livraison).days if initiale and p.date_livraison else None
         responsables = list(p.affaire.responsables.all())
         lignes.append({
@@ -101,7 +104,7 @@ def lignes_livraison():
     return [{
         'id': p.id, 'prestation': p.prestation.nom, 'num_affaire': p.affaire.num_affaire, 'nom_affaire': p.affaire.nom,
         'commune_ou_semaine': p.nom, 'unite': p.prestation.unite, 'pu': None, 'etat': '',
-        'date_livraison': p.date_livraison.isoformat() if p.date_livraison else None,
+        'date_livraison': p.date_livraison_initiale.isoformat() if p.date_livraison_initiale else None,
         'livrables_controle': None, 'echantillonage': None, 'total_encours': None, 'facturable': None,
     } for p in projets]
 
@@ -195,11 +198,6 @@ class ModifierSharepointView(APIView):
             if semaine not in (None, '') and not (str(semaine).isdigit() and 1 <= int(semaine) <= 52):
                 return erreur('semaine', 'Semaine de S1 à S52.')
             ligne.semaine = int(semaine) if semaine not in (None, '') else None
-        if 'date_livraison_initiale' in d:
-            try:
-                ligne.date_livraison_initiale = Date.fromisoformat(d['date_livraison_initiale']) if d['date_livraison_initiale'] else None
-            except ValueError:
-                return erreur('date_livraison_initiale', 'Date invalide.')
         ligne.save()
         return Response(next(l for l in lignes_sharepoint() if l['id'] == projet.id))
 
@@ -252,3 +250,42 @@ class DonneeView(APIView):
         verifier_onglet(request.user, 'donnees', 'modifier')
         DonneeTableauLivraison.objects.filter(pk=pk).delete()   # les lignes qui l'utilisaient repassent à « vide »
         return Response(status=204)
+
+
+
+def parametres_dict():
+    from .models import ParametresTableauLivraison
+    p = ParametresTableauLivraison.actuels()
+    return {'couleur_positive': p.couleur_positive, 'couleur_negative': p.couleur_negative, 'couleur_zero': p.couleur_zero,
+            'couleurs_factures': p.couleurs_factures}
+
+
+class ParametresTableauLivraisonView(APIView):
+    """Couleurs : lecture pour Livraison SharePoint ou Données ; modification avec Données > Modifier."""
+
+    def get(self, request):
+        from autorisations.droits import peut
+        verifier(request.user, ONGLET, 'voir')
+        if not (peut(request.user, MODULES['donnees'], 'voir') or peut(request.user, MODULES['sharepoint'], 'voir')):
+            verifier(request.user, MODULES['donnees'], 'voir')
+        return Response(parametres_dict())
+
+    def put(self, request):
+        import re
+
+        from .models import ParametresTableauLivraison
+        verifier_onglet(request.user, 'donnees', 'modifier')
+        couleur = re.compile(r'^#[0-9A-Fa-f]{6}$')
+        p = ParametresTableauLivraison.actuels()
+        for champ in ('couleur_positive', 'couleur_negative', 'couleur_zero'):
+            if champ in request.data:
+                if not couleur.match(str(request.data[champ])):
+                    return Response({'detail': f'Couleur invalide : {request.data[champ]} (format #RRGGBB).'}, status=400)
+                setattr(p, champ, str(request.data[champ]).upper())
+        if 'couleurs_factures' in request.data:
+            liste = [str(c).upper() for c in (request.data['couleurs_factures'] or [])]
+            if not liste or not all(couleur.match(c) for c in liste):
+                return Response({'detail': 'Au moins une couleur, au format #RRGGBB.'}, status=400)
+            p.couleurs_factures = liste[:24]
+        p.save()
+        return Response(parametres_dict())

@@ -208,7 +208,7 @@ const colonnes = computed<Colonne[]>(() => [
   { cle: 'temps_reprise', libelle: 'Temps de reprise' },
   { cle: 'commentaires_reprise', libelle: 'Commentaires reprise' },
   { cle: 'rendement_total', libelle: 'Rendement total' },
-  { cle: 'date_livraison', libelle: 'Date de livraison', cleExport: 'marche.date_livraison' },
+  { cle: 'date_livraison', libelle: 'Date de livraison initiale', cleExport: 'marche.date_livraison' },
   { cle: 'note_rendement', libelle: 'Note de rendement' },
   { cle: 'note_qualite', libelle: 'Note de qualité' },
   ...(feuille.value?.utiliser_criteres ? feuille.value.criteres : []).map((c) => ({
@@ -416,7 +416,7 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
         <template #cellule-rendement_total="{ ligne }"><span title="Quantité ÷ (prod + contrôle + reprise) × heures par jour">{{ formatNombre(ligneA(ligne).rendement_total) }}</span></template>
         <template #cellule-note_rendement="{ ligne }"><span class="note" :class="classeNote(ligneA(ligne).note_rendement)">{{ formatNombre(ligneA(ligne).note_rendement) }}</span></template>
         <template #cellule-note_qualite="{ ligne }"><span class="note" :class="classeNote(ligneA(ligne).note_qualite)">{{ formatNombre(ligneA(ligne).note_qualite) }}</span></template>
-        <template #cellule-date_livraison="{ ligne }"><span class="nowrap">{{ formatDate(ligne.marche.date_livraison) }}</span></template>
+        <template #cellule-date_livraison="{ ligne }"><span class="nowrap">{{ ligne.marche.date_livraison ? formatDate(ligne.marche.date_livraison) : '—' }}</span></template>
         <template v-for="c in feuille.criteres" :key="c.id" #[nomCritere(`critere_${c.id}`)]="{ ligne }">
           <ZoneCellule :occupant="occupant(ligne, `note_${c.id}`)">
             <CelluleSaisie type="nombre" :libelle="`Critère ${c.numero} : ${c.commentaire} (note de 1 à 5)`" :valeur="ligneA(ligne).notes[String(c.id)] ?? null"

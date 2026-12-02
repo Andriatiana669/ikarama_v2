@@ -57,6 +57,7 @@ const colonnes = computed<Colonne[]>(() => [
   { cle: 'nom', libelle: 'Nom projet / commune', triable: true },
   { cle: 'quantite', libelle: `Quantité${unite.value ? ` (${unite.value})` : ''}`, triable: true, alignement: 'droite' },
   { cle: 'rendement_valeur', libelle: 'Rendement objectif / j', alignement: 'droite' },
+  { cle: 'date_livraison_initiale', libelle: 'Date de livraison initiale', triable: true },
   { cle: 'date_livraison', libelle: 'Date de livraison', triable: true },
   // Report DT : surface saisie et linéaire total calculé (somme des quantités linéaires)
   ...(props.affaire?.report_dt ? [
@@ -79,7 +80,10 @@ const champs = computed<ChampFormulaire[]>(() => [
       libelle: `Objectif ${i + 1} : ${formatNombre(r.valeur)} ${unite.value} / j`,
     })),
   },
-  { cle: 'date_livraison', libelle: 'Date de livraison', type: 'date', requis: true },
+  { cle: 'date_livraison_initiale', libelle: 'Date de livraison initiale', type: 'date',
+    aide: 'Date prévue au départ (Planning, Durée estimatif, feuilles…). Peut rester vide.' },
+  { cle: 'date_livraison', libelle: 'Date de livraison', type: 'date',
+    aide: 'Date de livraison réelle ou mise à jour (Tableau Livraison > Livraison SharePoint). Peut rester vide.' },
   ...(props.affaire?.report_dt ? [{
     cle: 'surface_m2', libelle: 'Surface (m²)', type: 'nombre' as const,
     aide: 'Report DT : arrondie à 2 décimales, peut rester vide. Le linéaire total est la somme des quantités linéaires des descriptions ; la Quantité de chaque description en est calculée.',
@@ -119,7 +123,8 @@ const auth = useAuthStore()
       <span title="Somme des quantités des descriptions">{{ formatNombre(ligne.quantite) }}</span>
     </template>
     <template #cellule-rendement_valeur="{ ligne }">{{ formatNombre(ligne.rendement_valeur) }}</template>
-    <template #cellule-date_livraison="{ ligne }">{{ formatDate(ligne.date_livraison) }}</template>
+    <template #cellule-date_livraison_initiale="{ ligne }">{{ ligne.date_livraison_initiale ? formatDate(ligne.date_livraison_initiale) : '—' }}</template>
+    <template #cellule-date_livraison="{ ligne }">{{ ligne.date_livraison ? formatDate(ligne.date_livraison) : '—' }}</template>
     <template #cellule-statut="{ ligne }"><StatutSuivi :statut="ligne.statut" /></template>
     <template #cellule-temps_tache="{ ligne }">
       <span class="temps-tache">{{ ligne.temps_tache && Number(ligne.temps_tache) ? `${formatNombre(ligne.temps_tache)} h` : '—' }}</span>

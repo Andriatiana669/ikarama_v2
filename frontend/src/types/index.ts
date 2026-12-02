@@ -201,7 +201,10 @@ export interface Projet {
   unite: string
   rendement: Identifiant
   rendement_valeur: string
-  date_livraison: string
+  /** Date prévue au départ (affichée partout) ; peut rester vide */
+  date_livraison_initiale: string | null
+  /** Date de livraison réelle / mise à jour (Tableau Livraison) ; peut rester vide */
+  date_livraison: string | null
   temps: string | null
   /** Temps de la tâche choisie dans la page (?tache=) */
   temps_tache?: string | null
@@ -325,7 +328,8 @@ export interface MarcheLigne {
   description: string
   quantite: string | null
   rendement_objectif: string
-  date_livraison: string
+  /** Date de livraison initiale du projet (peut être vide) */
+  date_livraison: string | null
 }
 
 export interface StatutResume {

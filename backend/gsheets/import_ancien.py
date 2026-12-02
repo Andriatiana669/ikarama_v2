@@ -92,8 +92,8 @@ class ImportAncienViewSet(ImportExcelMixin, viewsets.GenericViewSet):
             ColonneImport('controleur', 'Contrôleur', largeur=16, exemple='PR00124', aide='Matricule ou identifiant.'),
             ColonneImport('temps_controle', 'Temps de contrôle', largeur=12, exemple='1', aide='En heures.'),
             ColonneImport('nb_reprises', 'Nombre de reprises', largeur=12, exemple='0'),
-            ColonneImport('date_livraison', 'Date de livraison', largeur=14, exemple='15/12/2026',
-                          aide='Obligatoire quand le projet / la commune est créé.'),
+            ColonneImport('date_livraison', 'Date de livraison', largeur=14, exemple='15/12/2026',  # -> date de livraison initiale
+                          aide='Date de livraison initiale du projet / de la commune créé (facultative).'),
             ColonneImport('note_qualite', 'Note de qualité', lecture_seule=True, largeur=12, aide='Ignorée : recalculée.'),
             ColonneImport('criteres', 'Critère', multiple=True, largeur=10, exemple=[4, 5],
                           aide='Notes de 1 à 5 des critères de la feuille, dans l’ordre (Critère 1, Critère 2…).'),
@@ -145,15 +145,13 @@ class ImportAncienViewSet(ImportExcelMixin, viewsets.GenericViewSet):
         # Projet / Commune
         cree = []
         projet = Projet.objects.filter(affaire=affaire, prestation=prestation, nom__iexact=texte('projet')).first()
-        livraison = lire_date(valeurs['date_livraison']) if texte('date_livraison') else None
+        livraison = lire_date(valeurs['date_livraison']) if texte('date_livraison') else None   # -> date de livraison initiale
         if projet is None:
             rendement = RendementObjectif.objects.filter(prestation=prestation).order_by('ordre', 'id').first()
             if rendement is None:
                 raise serializers.ValidationError({'prestation': 'la prestation n’a aucun rendement objectif.'})
-            if livraison is None:
-                raise serializers.ValidationError({'date_livraison': 'obligatoire pour créer le projet / la commune.'})
             projet = Projet.objects.create(affaire=affaire, prestation=prestation, nom=texte('projet'), rendement=rendement,
-                                           date_livraison=livraison, cree_par=utilisateur)
+                                           date_livraison_initiale=livraison, cree_par=utilisateur)
             cree.append('projet')
 
         # Paramètres > Livrable : un projet entièrement livré ne se modifie plus

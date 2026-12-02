@@ -80,14 +80,14 @@ class EcheancesTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         from .views import etat_echeances
         self.creer()
         aujourd_hui = date.today()
-        self.projet.date_livraison = aujourd_hui - timedelta(days=1)
+        self.projet.date_livraison_initiale = aujourd_hui - timedelta(days=1)
         self.projet.save()
         self.assertEqual(etat_echeances([self.projet])[self.projet.id]['etat'], 'retard')
-        self.projet.date_livraison = aujourd_hui + timedelta(days=3)
+        self.projet.date_livraison_initiale = aujourd_hui + timedelta(days=3)
         self.projet.save()
         self.assertEqual(etat_echeances([self.projet])[self.projet.id]['etat'], 'proche')
         LigneFeuille.objects.filter(description__projet=self.projet).update(avancement=100)
         self.assertEqual(etat_echeances([self.projet])[self.projet.id]['etat'], 'termine')
         lundi = aujourd_hui - timedelta(days=aujourd_hui.weekday())
         grille = self.client.get('/api/planning/semaine/', {'debut': lundi.isoformat(), 'semaines': 2}).data
-        self.assertEqual(grille['echeances'][self.projet.date_livraison.isoformat()][0]['projet'], self.projet.nom)
+        self.assertEqual(grille['echeances'][self.projet.date_livraison_initiale.isoformat()][0]['projet'], self.projet.nom)

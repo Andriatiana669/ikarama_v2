@@ -204,7 +204,7 @@ class ProjetSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
     class Meta:
         model = Projet
         fields = ['id', 'numero', 'affaire', 'prestation', 'prestation_nom', 'nom', 'quantite', 'unite',
-                  'rendement', 'rendement_valeur', 'date_livraison', 'temps', 'temps_tache', 'statut', 'nb_descriptions',
+                  'rendement', 'rendement_valeur', 'date_livraison_initiale', 'date_livraison', 'temps', 'temps_tache', 'statut', 'nb_descriptions',
                   'report_dt', 'surface_m2', 'lineaire_total', 'cree_par_details', 'cree_le']
         # La quantité est la somme des quantités des descriptions : jamais saisie directement
         read_only_fields = ['numero', 'quantite']

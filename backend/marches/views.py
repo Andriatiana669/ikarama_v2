@@ -357,7 +357,7 @@ class ProjetViewSet(EcritureSurAffaireMixin, BaseMarche):
     def affaire_creation(self, donnees):
         return donnees.get('affaire')
     filtres = {'affaire': 'affaire_id', 'prestation': 'prestation_id'}
-    ordering_fields = BaseMarche.ordering_fields + ['numero', 'date_livraison', 'quantite']
+    ordering_fields = BaseMarche.ordering_fields + ['numero', 'date_livraison_initiale', 'date_livraison', 'quantite']
 
     def get_queryset(self):
         self.queryset = (Projet.objects.select_related('prestation', 'rendement', 'cree_par')

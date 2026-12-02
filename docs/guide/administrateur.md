@@ -53,11 +53,14 @@ superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livr
   choisi directement dans le tableau (droit Modifier) ;
 - **Livraison** et **Livraison Sharepoint** : une ligne par projet / commune **livré** (même règle que Paramètres >
   Livrable). Dans **Livraison Sharepoint** (droit Modifier pour saisir) : **Agence** (liste des Données),
-  **Responsable** (un des responsables de l'affaire), **Factures** (mois et année), **Commentaires**, **Semaine** (S1 à
-  S52) et **Date de livraison initiale** se saisissent dans le tableau ; **Rendement** = Quantités ÷ Temps × heures par
-  jour ; **Différence** = Date de livraison initiale − Date de livraison, en jours (positive : #FFC7CE, négative :
-  #92D050, 0 : #00B050). Toutes les listes déroulantes ont une barre de recherche ;
-- **Données** : les listes de choix (les agences), à ajouter, renommer ou supprimer (droit Modifier).
+  **Responsable** (un des responsables de l'affaire), **Factures** (calendrier « Mois Année »), **Commentaires** et
+  **Semaine** (S1 à S52) se saisissent dans le tableau. **Date de livraison** et **Date de livraison initiale** viennent
+  du projet (Marchés > Projets / Communes) et se mettent à jour toutes seules. **Rendement** = Quantités ÷ Temps ×
+  heures par jour ; **Différence** = Date de livraison initiale − Date de livraison, en jours, avec une couleur selon
+  qu'elle est positive, négative ou nulle. Les lignes sont **regroupées par mois de facturation**, une couleur par mois.
+  Toutes les listes déroulantes ont une barre de recherche ;
+- **Données** : les listes de choix (les agences) et les **couleurs** (Différence positive / négative / 0, et la suite
+  de couleurs des mois de facturation, avec « Couleur aléatoire » et « Mélanger »), modifiables avec le droit Modifier.
 
 Tous ces tableaux, comme celui de Paramètres > Livrable, utilisent le composant des feuilles (pagination, filtres,
 colonnes, recherche, export).

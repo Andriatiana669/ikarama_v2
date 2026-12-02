@@ -354,7 +354,7 @@ class LigneSerializer(serializers.ModelSerializer):
             'description': d.nom,
             'quantite': str(d.quantite) if d.quantite is not None else None,
             'rendement_objectif': str(projet.rendement.valeur),
-            'date_livraison': projet.date_livraison.isoformat(),
+            'date_livraison': projet.date_livraison_initiale.isoformat() if projet.date_livraison_initiale else None,
         }
 
     def get_notes(self, obj):

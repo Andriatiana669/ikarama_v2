@@ -525,8 +525,15 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
         url = f'/api/marches/tableau-livraison/sharepoint/{projet.id}/'
         self.assertEqual(self.client.patch(url, {'responsable': autre.id}, format='json').status_code, 400)   # pas responsable de l'affaire
         self.assertEqual(self.client.patch(url, {'semaine': 53}, format='json').status_code, 400)
+        # Les deux dates viennent du projet (Marché) : la Différence se met à jour toute seule
+        Projet.objects.filter(pk=projet.pk).update(date_livraison_initiale=date(2027, 1, 2))
         ligne = self.client.patch(url, {'agence': agence['id'], 'responsable': moi.id, 'factures': '2026-12', 'semaine': 51,
-                                        'commentaires': 'RAS', 'date_livraison_initiale': '2027-01-02'}, format='json').data
+                                        'commentaires': 'RAS'}, format='json').data
         self.assertEqual((ligne['agence'], ligne['responsable'], ligne['factures_libelle'], ligne['semaine_libelle'], ligne['difference']),
                          ('Antananarivo', 'PR00001_Jean', 'Décembre 2026', 'S51', 2))     # 02/01/2027 − 31/12/2026
+        # Couleurs réglables (Données)
+        reglage = self.client.put('/api/marches/tableau-livraison/parametres/', {'couleur_positive': '#ff0000', 'couleurs_factures': ['#111111', '#222222']},
+                                  format='json').data
+        self.assertEqual((reglage['couleur_positive'], reglage['couleurs_factures']), ('#FF0000', ['#111111', '#222222']))
+        self.assertEqual(self.client.put('/api/marches/tableau-livraison/parametres/', {'couleur_zero': 'vert'}, format='json').status_code, 400)
         self.assertIsNone(ligne['rendement'])                                              # pas de temps pointé

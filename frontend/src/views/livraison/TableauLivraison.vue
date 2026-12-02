@@ -15,10 +15,11 @@ import { sourceLocale } from '@/composables/sourceLocale'
 import { useAuthStore } from '@/store/auth'
 import type { ChampFormulaire, Colonne } from '@/types'
 import { formatNombre } from '@/utils/format'
+import ChoixMois from '@/components/formulaires/ChoixMois.vue'
 import ChoixRecherche from '@/components/formulaires/ChoixRecherche.vue'
 import EnTetePage from '@/components/ui/EnTetePage.vue'
 import UiBouton from '@/components/ui/UiBouton.vue'
-import type { DonneeTableau } from '@/api/marches'
+import type { DonneeTableau, ParametresTableauLivraison } from '@/api/marches'
 import TableauDonnees from '@/components/ui/TableauDonnees.vue'
 
 const route = useRoute()
@@ -88,22 +89,71 @@ async function chargerAgences() {
 onMounted(chargerAgences)
 const optionsAgences = computed(() => agences.value.map((a) => ({ valeur: a.id, libelle: a.valeur })))
 const optionsSemaines = Array.from({ length: 52 }, (_, i) => ({ valeur: i + 1, libelle: `S${i + 1}` }))
-const NOMS_MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
-const optionsMois = (() => {
-  const annee = new Date().getFullYear()
-  const liste: { valeur: string; libelle: string }[] = []
-  for (let a = annee + 2; a >= annee - 3; a--) for (let m = 12; m >= 1; m--) liste.push({ valeur: `${a}-${String(m).padStart(2, '0')}`, libelle: `${NOMS_MOIS[m - 1]} ${a}` })
-  return liste
-})()
+// Couleurs réglables dans Données : la Différence (positive, négative, 0) et une couleur par mois de facturation
+const parametres = ref<ParametresTableauLivraison>({ couleur_positive: '#FFC7CE', couleur_negative: '#92D050', couleur_zero: '#00B050',
+  couleurs_factures: ['#DBEAFE', '#FEF3C7', '#DCFCE7', '#FCE7F3'] })
+async function chargerParametres() {
+  try {
+    parametres.value = await tableauLivraisonApi.parametres()
+  } catch {
+    // sans accès : couleurs par défaut
+  }
+}
+onMounted(chargerParametres)
+// Mois de facturation présents (dans l'ordre) : chaque mois a sa couleur, et deux mois qui se suivent n'ont pas la même
+const moisFactures = ref<string[]>([])
+function styleLigne(ligne: Record<string, unknown>) {
+  if (actif.value.cle !== 'sharepoint' || !ligne.factures) return undefined
+  const couleurs = parametres.value.couleurs_factures.length ? parametres.value.couleurs_factures : ['#DBEAFE']
+  return { background: couleurs[moisFactures.value.indexOf(String(ligne.factures)) % couleurs.length]! }
+}
+const tableauSharepoint = ref<{ recharger: () => void } | null>(null)
 async function enregistrerSharepoint(ligne: Record<string, unknown>, champ: string, valeur: unknown) {
   try {
     Object.assign(ligne, await tableauLivraisonApi.modifierSharepoint(ligne.id as number, { [champ]: valeur }))
+    if (champ === 'factures') tableauSharepoint.value?.recharger()   // regroupement par mois : la ligne change de place
   } catch (e) {
     toast.erreur(e)
   }
 }
-/** Différence (jours) : positive #FFC7CE, négative #92D050, 0 #00B050 */
-const couleurDifference = (d: unknown) => (typeof d !== 'number' ? undefined : d > 0 ? '#FFC7CE' : d < 0 ? '#92D050' : '#00B050')
+/** Différence (jours) : couleurs positive / négative / 0 réglables dans Données */
+const couleurDifference = (d: unknown) => (typeof d !== 'number' ? undefined
+  : d > 0 ? parametres.value.couleur_positive : d < 0 ? parametres.value.couleur_negative : parametres.value.couleur_zero)
+
+// Données > Couleurs (droit Modifier)
+const brouillon = ref<ParametresTableauLivraison | null>(null)
+function modifierCouleurs() {
+  brouillon.value = JSON.parse(JSON.stringify(parametres.value))
+}
+async function enregistrerCouleurs() {
+  if (!brouillon.value) return
+  try {
+    parametres.value = await tableauLivraisonApi.enregistrerParametres(brouillon.value)
+    brouillon.value = null
+    toast.succes('Couleurs enregistrées')
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+function melangerCouleurs() {
+  if (!brouillon.value) return
+  const liste = [...brouillon.value.couleurs_factures]
+  for (let i = liste.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[liste[i], liste[j]] = [liste[j]!, liste[i]!]
+  }
+  brouillon.value.couleurs_factures = liste
+}
+function ajouterCouleur() {
+  if (!brouillon.value) return
+  const h = Math.floor(Math.random() * 360)
+  const hsl = (l: number) => {   // couleur pastel aléatoire, lisible sous le texte
+    const a = 0.7 * Math.min(l, 1 - l)
+    const f = (n: number) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))) }
+    return `#${[f(0), f(8), f(4)].map((x) => x.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
+  }
+  brouillon.value.couleurs_factures.push(hsl(0.88))
+}
 
 // --- Données (listes de choix) ------------------------------------------------------------------------------
 const peutModifierDonnees = computed(() => auth.peut('modifier', 'tableau_livraison_donnees'))
@@ -139,7 +189,12 @@ async function supprimerAgence(a: DonneeTableau) {
     toast.erreur(e)
   }
 }
-watch(() => actif.value.cle, (c) => (c === 'donnees' || c === 'sharepoint') && chargerAgences())
+watch(() => actif.value.cle, (c) => {
+  if (c === 'donnees' || c === 'sharepoint') {
+    chargerAgences()
+    chargerParametres()
+  }
+})
 
 // --- Livraison -------------------------------------------------------------------------------------------
 const colonnesLivraison: Colonne[] = [
@@ -160,7 +215,13 @@ const colonnesLivraison: Colonne[] = [
 // --- Source du tableau actif (rechargée à chaque changement d'onglet grâce à :key) -------------------------
 const source = computed(() => {
   const tableau = actif.value.tableau ?? 'types-paiement'
-  return sourceLocale(() => tableauLivraisonApi.lister<Record<string, unknown> & { id: number }>(tableau), {
+  const charger = async () => {
+    const lignes = await tableauLivraisonApi.lister<Record<string, unknown> & { id: number }>(tableau)
+    if (tableau === 'sharepoint') moisFactures.value = [...new Set(lignes.map((l) => String(l.factures || '')).filter(Boolean))].sort()
+    return lignes
+  }
+  return sourceLocale(charger, {
+    grouper: tableau === 'sharepoint' ? (l) => String(l.factures || '') : undefined,
     recherche: tableau === 'types-paiement' ? ['prestation', 'type_paiement_libelle']
       : ['prestation', 'num_affaire', 'nom_affaire', 'projet', 'commune_ou_semaine', 'responsable'],
     filtres: tableau === 'types-paiement' ? { type_paiement: (l, v) => (v === 'aucun' ? !l.type_paiement : l.type_paiement === v) } : {},
@@ -210,7 +271,47 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
       </ul>
     </section>
 
-    <TableauDonnees v-else :key="actif.cle" :titre="actif.libelle" :icone="actif.icone" :cle-stockage="`tableau-livraison-${actif.cle}`"
+    <section v-if="actif.cle === 'donnees'" class="carte carte-corps donnees">
+      <h2 class="titre-section"><i class="bi bi-palette" aria-hidden="true" /> Couleurs <span class="texte-xs texte-doux">(Livraison SharePoint)</span></h2>
+      <template v-if="!brouillon">
+        <div class="apercu-couleurs">
+          <span class="texte-petit">Différence :</span>
+          <span class="difference" :style="{ background: parametres.couleur_positive }">positive</span>
+          <span class="difference" :style="{ background: parametres.couleur_negative }">négative</span>
+          <span class="difference" :style="{ background: parametres.couleur_zero }">0</span>
+        </div>
+        <div class="apercu-couleurs">
+          <span class="texte-petit">Mois de facturation :</span>
+          <span v-for="(c, i) in parametres.couleurs_factures" :key="i" class="pastille-couleur" :style="{ background: c }" :title="c" />
+        </div>
+        <UiBouton v-if="peutModifierDonnees" icone="pencil" @click="modifierCouleurs">Modifier les couleurs</UiBouton>
+      </template>
+      <form v-else class="pile" @submit.prevent="enregistrerCouleurs">
+        <div class="couleurs-difference">
+          <label v-for="c in [{ cle: 'couleur_positive', l: 'Différence positive' }, { cle: 'couleur_negative', l: 'Différence négative' }, { cle: 'couleur_zero', l: 'Différence 0' }]"
+            :key="c.cle" class="couleur">
+            <input v-model="(brouillon as any)[c.cle]" type="color" :aria-label="c.l" />
+            <span>{{ c.l }}</span><code>{{ (brouillon as any)[c.cle] }}</code>
+          </label>
+        </div>
+        <div>
+          <p class="texte-petit">Mois de facturation (une couleur par mois, dans l’ordre ; la liste recommence si elle est trop courte) :</p>
+          <div class="palette">
+            <span v-for="(_, i) in brouillon.couleurs_factures" :key="i" class="couleur-palette">
+              <input v-model="brouillon.couleurs_factures[i]" type="color" :aria-label="`Couleur ${i + 1}`" />
+              <button v-if="brouillon.couleurs_factures.length > 1" type="button" class="retirer" :aria-label="`Retirer la couleur ${i + 1}`"
+                @click="brouillon.couleurs_factures.splice(i, 1)"><i class="bi bi-x" aria-hidden="true" /></button>
+            </span>
+            <UiBouton petit icone="plus-lg" @click="ajouterCouleur">Couleur aléatoire</UiBouton>
+            <UiBouton petit icone="shuffle" @click="melangerCouleurs">Mélanger</UiBouton>
+          </div>
+        </div>
+        <div class="boutons"><UiBouton @click="brouillon = null">Annuler</UiBouton><UiBouton type="submit" variante="primaire" icone="check-lg">Enregistrer</UiBouton></div>
+      </form>
+    </section>
+
+    <TableauDonnees v-else :key="actif.cle" :ref="(e) => (tableauSharepoint = actif.cle === 'sharepoint' ? (e as typeof tableauSharepoint) : null)"
+      :style-ligne="styleLigne" :titre="actif.libelle" :icone="actif.icone" :cle-stockage="`tableau-livraison-${actif.cle}`"
       :source="source" :colonnes="colonnes" :filtres="filtres" :taille-page="25" :cliquable="false"
       :vide-titre="actif.cle === 'paiement' ? 'Aucune prestation' : 'Aucun projet / commune livré'"
       :vide-texte="actif.cle === 'paiement' ? 'Les prestations se créent dans Marchés > Ajouter un marché.' : 'Un projet apparaît ici quand toutes ses lignes de feuille sont au statut qui active la note de rendement.'">
@@ -241,17 +342,13 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
         <span v-else>{{ ligne.responsable }}</span>
       </template>
       <template v-if="actif.cle === 'sharepoint'" #cellule-rendement="{ ligne }">{{ nombre(ligne.rendement) }}</template>
-      <template v-if="actif.cle === 'sharepoint'" #cellule-date_livraison_initiale="{ ligne }">
-        <input v-if="peutModifierSharepoint" class="saisie date-initiale" type="date" :value="ligne.date_livraison_initiale ?? ''"
-          :aria-label="`Date de livraison initiale de ${ligne.projet}`" @click.stop @change="enregistrerSharepoint(ligne, 'date_livraison_initiale', ($event.target as HTMLInputElement).value || null)" />
-        <span v-else>{{ date(ligne.date_livraison_initiale) }}</span>
-      </template>
+      <template v-if="actif.cle === 'sharepoint'" #cellule-date_livraison_initiale="{ ligne }">{{ date(ligne.date_livraison_initiale) }}</template>
       <template v-if="actif.cle === 'sharepoint'" #cellule-difference="{ ligne }">
         <span v-if="typeof ligne.difference === 'number'" class="difference" :style="{ background: couleurDifference(ligne.difference) }">{{ ligne.difference }}</span>
       </template>
       <template v-if="actif.cle === 'sharepoint'" #cellule-factures="{ ligne }">
-        <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.factures as string) || null" :options="optionsMois" :libelle="`Factures de ${ligne.projet}`"
-          placeholder="—" @choisi="(v) => enregistrerSharepoint(ligne, 'factures', v ?? '')" />
+        <ChoixMois v-if="peutModifierSharepoint" :model-value="(ligne.factures as string) || ''" :libelle="`Factures de ${ligne.projet}`"
+          @choisi="(v) => enregistrerSharepoint(ligne, 'factures', v)" />
         <span v-else>{{ ligne.factures_libelle }}</span>
       </template>
       <template v-if="actif.cle === 'sharepoint'" #cellule-commentaires="{ ligne }">
@@ -266,9 +363,11 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
       </template>
     </TableauDonnees>
     <p v-if="actif.cle === 'livraison'" class="texte-xs texte-doux">Les colonnes vides seront calculées quand leur fonctionnement sera défini.</p>
-    <p v-if="actif.cle === 'sharepoint'" class="texte-xs texte-doux">Rendement = Quantités ÷ Temps × heures par jour ; Différence = Date de livraison initiale − Date de livraison
-      (jours) : <span class="difference" style="background:#FFC7CE">positive</span> <span class="difference" style="background:#92D050">négative</span>
-      <span class="difference" style="background:#00B050">0</span>.</p>
+    <p v-if="actif.cle === 'sharepoint'" class="texte-xs texte-doux">Lignes regroupées par mois de facturation (une couleur par mois). Les deux dates viennent du
+      projet (Marchés). Rendement = Quantités ÷ Temps × heures par jour ; Différence = Date de livraison initiale − Date de livraison (jours) :
+      <span class="difference" :style="{ background: parametres.couleur_positive }">positive</span>
+      <span class="difference" :style="{ background: parametres.couleur_negative }">négative</span>
+      <span class="difference" :style="{ background: parametres.couleur_zero }">0</span> (couleurs réglables dans Données).</p>
   </div>
 </template>
 
@@ -281,6 +380,16 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
 .date-initiale { width: 150px; height: 32px; }
 .commentaire { min-width: 200px; height: 32px; }
 .difference { display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 4px; color: #1f2937; font-weight: 800; text-align: center; }
+.apercu-couleurs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pastille-couleur { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--bordure-forte); }
+.couleurs-difference { display: flex; flex-wrap: wrap; gap: var(--e3); }
+.couleur { display: inline-flex; align-items: center; gap: 6px; font-size: var(--taille-s); }
+.couleur input, .couleur-palette input { width: 40px; height: 32px; padding: 0; border: 1px solid var(--bordure-forte); border-radius: 6px; cursor: pointer; }
+.palette { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.couleur-palette { position: relative; display: inline-flex; }
+.couleur-palette .retirer { position: absolute; top: -8px; right: -8px; width: 18px; height: 18px; border: none; border-radius: 50%; background: var(--rouge);
+  color: #fff; font-size: 0.7rem; line-height: 18px; padding: 0; cursor: pointer; }
+.boutons { display: flex; justify-content: flex-end; gap: var(--e2); }
 .donnees { display: flex; flex-direction: column; gap: var(--e3); max-width: 720px; }
 .titre-section { display: flex; align-items: baseline; gap: var(--e2); font-size: var(--taille-m); color: var(--marine); }
 .ajout { display: flex; gap: var(--e2); align-items: center; }

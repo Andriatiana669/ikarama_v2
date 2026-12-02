@@ -34,7 +34,7 @@ class AffaireAdmin(admin.ModelAdmin):
 
 @admin.register(Projet)
 class ProjetAdmin(admin.ModelAdmin):
-    list_display = ['affaire', 'numero', 'nom', 'prestation', 'quantite', 'date_livraison']
+    list_display = ['affaire', 'numero', 'nom', 'prestation', 'quantite', 'date_livraison_initiale', 'date_livraison']
     list_filter = ['prestation']
     search_fields = ['nom', 'affaire__nom']
 

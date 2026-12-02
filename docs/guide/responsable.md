@@ -15,6 +15,10 @@ En plus de vos propres blocs, l'accueil affiche :
 
 La page **Marchés > Ajouter un marché** se lit de gauche à droite :
 
+Un projet / une commune a deux dates, toutes deux facultatives : la **Date de livraison initiale** (prévue au départ,
+utilisée par le Planning, la Durée estimatif et les feuilles) et la **Date de livraison** (réelle ou mise à jour,
+utilisée par le Tableau Livraison).
+
 1. **Affaires** : choisissez ou créez l'affaire (Num affaire, nom, responsables, membres). Dans Responsables et Membres,
    **« Ajouter l'équipe de… »** ajoute d'un coup tous les subordonnés d'une personne (sous-équipes comprises), sans elle.
    Dans Responsables, **« Ajouter une configuration… »** ajoute un groupe préparé dans Paramètres > Configurations

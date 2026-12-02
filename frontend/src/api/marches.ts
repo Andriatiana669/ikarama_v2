@@ -100,6 +100,7 @@ export const livrablesApi = {
 // Tableau Livraison (modules stricts) : Type de paiement, Livraison SharePoint, Livraison
 export type TableauLivraison = 'types-paiement' | 'sharepoint' | 'livraison'
 export interface DonneeTableau { id: number; categorie: string; valeur: string; ordre: number }
+export interface ParametresTableauLivraison { couleur_positive: string; couleur_negative: string; couleur_zero: string; couleurs_factures: string[] }
 export const tableauLivraisonApi = {
   lister: async <T = Record<string, unknown>>(tableau: TableauLivraison): Promise<T[]> =>
     (await apiClient.get(`/marches/tableau-livraison/${tableau}/`)).data,
@@ -113,6 +114,10 @@ export const tableauLivraisonApi = {
   /** Livraison SharePoint : saisie d'une ligne (renvoie la ligne recalculée) */
   modifierSharepoint: async (projet: Identifiant, donnees: Record<string, unknown>): Promise<Record<string, unknown>> =>
     (await apiClient.patch(`/marches/tableau-livraison/sharepoint/${projet}/`, donnees)).data,
+  /** Couleurs de la Différence et des groupes « Factures » (Tableau Livraison > Données) */
+  parametres: async (): Promise<ParametresTableauLivraison> => (await apiClient.get('/marches/tableau-livraison/parametres/')).data,
+  enregistrerParametres: async (d: Partial<ParametresTableauLivraison>): Promise<ParametresTableauLivraison> =>
+    (await apiClient.put('/marches/tableau-livraison/parametres/', d)).data,
   /** Tableau Livraison > Données : listes de choix (agences) */
   donnees: async (categorie = 'AGENCE'): Promise<DonneeTableau[]> => (await apiClient.get('/marches/tableau-livraison/donnees/', { params: { categorie } })).data,
   ajouterDonnee: async (valeur: string, categorie = 'AGENCE'): Promise<DonneeTableau> =>

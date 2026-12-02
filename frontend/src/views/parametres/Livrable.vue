@@ -44,7 +44,7 @@ const colonnes: Colonne[] = [
   { cle: 'affaire', libelle: 'Affaire', triable: true },
   { cle: 'prestation', libelle: 'Prestation', triable: true },
   { cle: 'nb_descriptions', libelle: 'Descriptions', triable: true, alignement: 'droite' },
-  { cle: 'date_livraison', libelle: 'Livraison', triable: true },
+  { cle: 'date_livraison', libelle: 'Livraison initiale', triable: true },
   { cle: 'etat', libelle: 'État', triable: true },
   { cle: 'derniere_action', libelle: 'Dernière action', cleExport: false },
 ]

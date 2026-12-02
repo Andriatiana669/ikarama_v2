@@ -99,7 +99,7 @@ def instantane(description):
         'description': description.nom,
         'quantite': str(description.quantite) if description.quantite is not None else None,
         'rendement_objectif': str(projet.rendement.valeur),
-        'date_livraison': projet.date_livraison.isoformat(),
+        'date_livraison': projet.date_livraison_initiale.isoformat() if projet.date_livraison_initiale else None,
     }
 
 

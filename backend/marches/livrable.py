@@ -96,7 +96,7 @@ class LivrablesView(APIView):
                          .filter(q_droit(request.user, MODULE, 'modifier', 'affaire__'))}
         return Response([{
             'id': p.id, 'projet': p.nom, 'affaire': _nom_affaire(p.affaire), 'prestation': p.prestation.nom,
-            'nb_descriptions': p.nb_descriptions, 'date_livraison': p.date_livraison,
+            'nb_descriptions': p.nb_descriptions, 'date_livraison': p.date_livraison_initiale,
             'verrouille': not p.livrable_debloque, 'modifiable': p.pk in peut_modifier,
             'derniere_action': {'action': derniers[p.pk].get_action_display(), 'auteur': derniers[p.pk].auteur.identifiant if derniers[p.pk].auteur else '',
                                 'date': derniers[p.pk].date, 'motif': derniers[p.pk].motif} if p.pk in derniers else None,

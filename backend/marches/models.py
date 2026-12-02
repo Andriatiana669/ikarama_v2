@@ -225,7 +225,10 @@ class Projet(Ordonnable, Horodatage):
     quantite = models.DecimalField('quantité', max_digits=14, decimal_places=2, null=True, blank=True, editable=False)
     rendement = models.ForeignKey(RendementObjectif, on_delete=models.PROTECT, related_name='projets',
                                   verbose_name='rendement objectif par jour')
-    date_livraison = models.DateField('date de livraison')
+    # Date prévue au départ (sert partout : Planning, Durée estimatif, feuilles, Livrable…) ; peut rester vide
+    date_livraison_initiale = models.DateField('date de livraison initiale', null=True, blank=True)
+    # Date de livraison réelle / mise à jour (Tableau Livraison > Livraison SharePoint) ; peut rester vide
+    date_livraison = models.DateField('date de livraison', null=True, blank=True)
 
     # Report DT : surface du projet (m²) ; le linéaire total est la somme des quantités linéaires de ses descriptions
     surface_m2 = models.DecimalField('surface (m²)', max_digits=14, decimal_places=2, null=True, blank=True)
@@ -375,9 +378,28 @@ class LivraisonSharepoint(models.Model):
     factures = models.DateField('factures (mois)', null=True, blank=True)        # le 1er du mois choisi
     commentaires = models.TextField(blank=True, default='')
     semaine = models.PositiveSmallIntegerField(null=True, blank=True)             # 1 à 52
-    date_livraison_initiale = models.DateField(null=True, blank=True)
     modifie_le = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name = 'Livraison SharePoint'
         verbose_name_plural = 'Livraisons SharePoint'
+
+
+
+class ParametresTableauLivraison(models.Model):
+    """Tableau Livraison > Données : couleurs de la Différence et des groupes « Factures » (une seule ligne, pk=1)."""
+    couleur_positive = models.CharField(max_length=9, default='#FFC7CE')
+    couleur_negative = models.CharField(max_length=9, default='#92D050')
+    couleur_zero = models.CharField(max_length=9, default='#00B050')
+    # Une couleur par mois de facturation, dans l'ordre (la liste recommence au début si elle est trop courte)
+    couleurs_factures = models.JSONField(default=list, blank=True)
+
+    COULEURS_FACTURES_DEFAUT = ['#DBEAFE', '#FEF3C7', '#DCFCE7', '#FCE7F3', '#E0E7FF', '#FFEDD5', '#CCFBF1', '#F3E8FF']
+
+    @classmethod
+    def actuels(cls):
+        objet, cree = cls.objects.get_or_create(pk=1)
+        if cree or not objet.couleurs_factures:
+            objet.couleurs_factures = list(cls.COULEURS_FACTURES_DEFAUT)
+            objet.save(update_fields=['couleurs_factures'])
+        return objet

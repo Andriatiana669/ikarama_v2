@@ -93,13 +93,13 @@ def etat_echeances(projets):
         termine = bool(st.get('lignes')) and st.get('finies') == st.get('lignes')
         if termine:
             etat = 'termine'
-        elif p.date_livraison and p.date_livraison < aujourd_hui:
+        elif p.date_livraison_initiale and p.date_livraison_initiale < aujourd_hui:
             etat = 'retard'
-        elif p.date_livraison and (p.date_livraison - aujourd_hui).days <= JOURS_ALERTE:
+        elif p.date_livraison_initiale and (p.date_livraison_initiale - aujourd_hui).days <= JOURS_ALERTE:
             etat = 'proche'
         else:
             etat = 'ok'
-        resultat[p.id] = {'date_livraison': p.date_livraison.isoformat() if p.date_livraison else None,
+        resultat[p.id] = {'date_livraison': p.date_livraison_initiale.isoformat() if p.date_livraison_initiale else None,
                           'avancement': round(st.get('moyenne') or 0), 'etat': etat}
     return resultat
 
@@ -199,12 +199,12 @@ def grille(user, lundi, semaines=1, recherche=''):
     affaires = Affaire.objects.filter(actif=True)
     if not est_administrateur(user):
         affaires = affaires.filter(Q(responsables=moi) | Q(membres=moi) | q_droit(user, 'marches_projets', 'voir'))
-    a_livrer = list(Projet.objects.filter(affaire__in=affaires.distinct(), date_livraison__gte=jours[0], date_livraison__lte=jours[-1])
+    a_livrer = list(Projet.objects.filter(affaire__in=affaires.distinct(), date_livraison_initiale__gte=jours[0], date_livraison_initiale__lte=jours[-1])
                     .select_related('affaire', 'prestation'))
     etats = etat_echeances(a_livrer)
     echeances = defaultdict(list)
     for p in a_livrer:
-        echeances[p.date_livraison.isoformat()].append({**nom_projet(p), 'affaire_id': p.affaire_id, **etats[p.id]})
+        echeances[p.date_livraison_initiale.isoformat()].append({**nom_projet(p), 'affaire_id': p.affaire_id, **etats[p.id]})
 
     return {
         'echeances': echeances,

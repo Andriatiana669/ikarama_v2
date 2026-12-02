@@ -84,7 +84,7 @@ def calculer(user, parametres, action='voir'):
             # 4 décimales : un très petit temps (ex. 1 lot) ne doit pas devenir 0
             'temps_heures': float(round(temps, 4)) if temps is not None else None,
             'temps_restant_heures': float(round(reste, 4)) if reste is not None else None,
-            'date_livraison': p.date_livraison.isoformat() if p.date_livraison else None,
+            'date_livraison': p.date_livraison_initiale.isoformat() if p.date_livraison_initiale else None,
         })
     return {
         'heures_par_jour': float(h),

@@ -582,7 +582,7 @@ class ImportAncienTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
                          (self.membre.id, self.moi.id, '7.50', 2, 'Ancien commentaire'))
         self.assertEqual(sorted(float(n.note) for n in ecoles.notes.all()), [4.0, 5.0])
         nouvelle = Description.objects.get(nom='Marchés')
-        self.assertEqual((nouvelle.projet.nom, str(nouvelle.projet.date_livraison), float(nouvelle.quantite)), ('Commune Nouvelle', '2026-12-31', 30.0))
+        self.assertEqual((nouvelle.projet.nom, str(nouvelle.projet.date_livraison_initiale), float(nouvelle.quantite)), ('Commune Nouvelle', '2026-12-31', 30.0))
         self.assertTrue(LigneFeuille.objects.filter(feuille_id=feuille['id'], description=nouvelle).exists())
 
     def test_reimport_met_a_jour(self):
