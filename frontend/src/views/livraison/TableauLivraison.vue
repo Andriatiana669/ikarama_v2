@@ -74,6 +74,7 @@ async function changerType(ligne: Record<string, unknown>, valeur: string) {
 
 // --- Livraison SharePoint ----------------------------------------------------------------------------
 const colonnesSharepoint: Colonne[] = [
+  { cle: 'dr', libelle: 'DR', triable: true },
   { cle: 'agence', libelle: 'Agence', triable: true },
   { cle: 'responsable', libelle: 'Responsable', triable: true },
   { cle: 'num_affaire', libelle: 'Num Affaire', triable: true },
@@ -96,16 +97,25 @@ const colonnesSharepoint: Colonne[] = [
 /** Un des quatre tableaux Livraison SharePoint (CARTO, DG, GC, RH) */
 const estSharepoint = computed(() => actif.value.cle.startsWith('sharepoint-'))
 const peutModifierSharepoint = computed(() => estSharepoint.value && auth.peut('modifier', actif.value.module))
-const agences = ref<DonneeTableau[]>([])
+// Listes de Données : les agences (choisies sur l'affaire) et les DR (choisis ligne par ligne dans SharePoint)
+type Categorie = 'AGENCE' | 'DR'
+const LISTES: { categorie: Categorie; titre: string; icone: string; unite: string; aide: string }[] = [
+  { categorie: 'AGENCE', titre: 'Agences', icone: 'building', unite: 'agence', aide: 'choisies sur l’affaire dans Marchés ; renommer une agence la renomme partout' },
+  { categorie: 'DR', titre: 'DR', icone: 'diagram-3', unite: 'DR', aide: 'choisis ligne par ligne dans les tableaux Livraison SharePoint ; pas dans le Marché' },
+]
+const listes = ref<Record<Categorie, DonneeTableau[]>>({ AGENCE: [], DR: [] })
 async function chargerAgences() {
   if (!['carto', 'dg', 'gc', 'rh'].some((c) => auth.peut('voir', `tableau_livraison_sharepoint_${c}`)) && !auth.peut('voir', 'tableau_livraison_donnees')) return
-  try {
-    agences.value = await tableauLivraisonApi.donnees('AGENCE')
-  } catch {
-    agences.value = []
+  for (const categorie of ['AGENCE', 'DR'] as Categorie[]) {
+    try {
+      listes.value[categorie] = await tableauLivraisonApi.donnees(categorie)
+    } catch {
+      listes.value[categorie] = []
+    }
   }
 }
 onMounted(chargerAgences)
+const optionsDr = computed(() => listes.value.DR.map((d) => ({ valeur: d.id, libelle: d.valeur })))
 const optionsSemaines = Array.from({ length: 52 }, (_, i) => ({ valeur: i + 1, libelle: `S${i + 1}` }))
 // Couleurs réglables dans Données : la Différence (positive, négative, 0) et une couleur par mois de facturation
 const parametres = ref<ParametresTableauLivraison>({ couleur_positive: '#FFC7CE', couleur_negative: '#92D050', couleur_zero: '#00B050',
@@ -153,6 +163,18 @@ async function enregistrerSharepoint(ligne: Record<string, unknown>, champ: stri
 const couleurDifference = (d: unknown) => (typeof d !== 'number' ? undefined
   : d > 0 ? parametres.value.couleur_positive : d < 0 ? parametres.value.couleur_negative : parametres.value.couleur_zero)
 
+// Données > Livrables (contrôle) : pour chaque type de paiement, Quantité, Temps, 1 (forfait) ou Vide
+const TYPES_LIVRABLES = [{ cle: 'FIXE', libelle: 'Fixe' }, { cle: 'HORAIRE', libelle: 'Horaire' }, { cle: 'QUANTITE', libelle: 'Quantité' },
+  { cle: 'AUCUN', libelle: 'Non renseigné' }]
+async function changerLivrables(type: string, source: string) {
+  try {
+    parametres.value = await tableauLivraisonApi.enregistrerParametres({ livrables: { [type]: source } })
+    toast.succes('Règle des livrables enregistrée')
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+
 // Données > Couleurs (droit Modifier)
 const brouillon = ref<ParametresTableauLivraison | null>(null)
 function modifierCouleurs() {
@@ -190,20 +212,20 @@ function ajouterCouleur() {
 
 // --- Données (listes de choix) ------------------------------------------------------------------------------
 const peutModifierDonnees = computed(() => auth.peut('modifier', 'tableau_livraison_donnees'))
-const nouvelleAgence = ref('')
+const nouvelles = ref<Record<Categorie, string>>({ AGENCE: '', DR: '' })
 const enEdition = ref<{ id: number; valeur: string } | null>(null)
-async function ajouterAgence() {
-  const valeur = nouvelleAgence.value.trim()
+async function ajouterDonnee(categorie: Categorie) {
+  const valeur = nouvelles.value[categorie].trim()
   if (!valeur) return
   try {
-    await tableauLivraisonApi.ajouterDonnee(valeur)
-    nouvelleAgence.value = ''
+    await tableauLivraisonApi.ajouterDonnee(valeur, categorie)
+    nouvelles.value[categorie] = ''
     await chargerAgences()
   } catch (e) {
     toast.erreur(e)
   }
 }
-async function renommerAgence() {
+async function renommerDonnee() {
   if (!enEdition.value) return
   try {
     await tableauLivraisonApi.modifierDonnee(enEdition.value.id, enEdition.value.valeur)
@@ -213,8 +235,8 @@ async function renommerAgence() {
     toast.erreur(e)
   }
 }
-async function supprimerAgence(a: DonneeTableau) {
-  if (!window.confirm(`Supprimer l’agence « ${a.valeur} » ? Les lignes qui l’utilisent repasseront à vide.`)) return
+async function supprimerDonnee(a: DonneeTableau) {
+  if (!window.confirm(`Supprimer « ${a.valeur} » ? Les affaires ou les lignes qui l’utilisent repasseront à vide.`)) return
   try {
     await tableauLivraisonApi.supprimerDonnee(a.id)
     await chargerAgences()
@@ -277,31 +299,48 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
       : actif.cle === 'donnees' ? 'Les listes de choix du Tableau Livraison.'
         : 'Une ligne par projet / commune livré (toutes ses lignes au statut qui active la note de rendement).'" />
 
-    <!-- Données : listes de choix (agences) -->
+    <!-- Données : listes de choix (agences, DR), chacune avec un ID -->
+    <template v-if="actif.cle === 'donnees'">
+      <section v-for="l in LISTES" :key="l.categorie" class="carte carte-corps donnees">
+        <h2 class="titre-section"><i :class="`bi bi-${l.icone}`" aria-hidden="true" /> {{ l.titre }} <span class="texte-xs texte-doux">({{ l.aide }})</span></h2>
+        <form v-if="peutModifierDonnees" class="ajout" @submit.prevent="ajouterDonnee(l.categorie)">
+          <input v-model="nouvelles[l.categorie]" class="saisie" maxlength="150" :placeholder="`Nouveau / nouvelle ${l.unite}`" :aria-label="`Ajouter : ${l.titre}`" />
+          <UiBouton type="submit" variante="primaire" icone="plus-lg" :desactive="!nouvelles[l.categorie].trim()">Ajouter</UiBouton>
+        </form>
+        <p v-if="!listes[l.categorie].length" class="texte-petit texte-doux">Aucune valeur pour le moment.</p>
+        <ul v-else class="liste-donnees">
+          <li v-for="a in listes[l.categorie]" :key="a.id">
+            <form v-if="enEdition?.id === a.id" class="ajout" @submit.prevent="renommerDonnee">
+              <input v-model="enEdition.valeur" class="saisie" maxlength="150" :aria-label="`Nouveau nom de ${a.valeur}`" />
+              <UiBouton type="submit" petit variante="primaire" icone="check-lg">Enregistrer</UiBouton>
+              <UiBouton petit @click="enEdition = null">Annuler</UiBouton>
+            </form>
+            <template v-else>
+              <span><span class="id-agence" title="Identifiant : il ne change pas quand on renomme">ID {{ a.id }}</span>
+                <span class="gras">{{ a.valeur }}</span></span>
+              <span v-if="peutModifierDonnees" class="actions-donnee">
+                <UiBouton variante="fantome" petit icone="pencil" icone-seule @click="enEdition = { id: a.id, valeur: a.valeur }">Renommer {{ a.valeur }}</UiBouton>
+                <UiBouton variante="fantome" petit icone="trash" icone-seule @click="supprimerDonnee(a)">Supprimer {{ a.valeur }}</UiBouton>
+              </span>
+            </template>
+          </li>
+        </ul>
+      </section>
+    </template>
+
     <section v-if="actif.cle === 'donnees'" class="carte carte-corps donnees">
-      <h2 class="titre-section"><i class="bi bi-building" aria-hidden="true" /> Agences <span class="texte-xs texte-doux">(choisies sur l’affaire dans Marchés ; renommer une agence la renomme partout)</span></h2>
-      <form v-if="peutModifierDonnees" class="ajout" @submit.prevent="ajouterAgence">
-        <input v-model="nouvelleAgence" class="saisie" maxlength="150" placeholder="Nouvelle agence" aria-label="Nouvelle agence" />
-        <UiBouton type="submit" variante="primaire" icone="plus-lg" :desactive="!nouvelleAgence.trim()">Ajouter</UiBouton>
-      </form>
-      <p v-if="!agences.length" class="texte-petit texte-doux">Aucune agence pour le moment.</p>
-      <ul v-else class="liste-donnees">
-        <li v-for="a in agences" :key="a.id">
-          <form v-if="enEdition?.id === a.id" class="ajout" @submit.prevent="renommerAgence">
-            <input v-model="enEdition.valeur" class="saisie" maxlength="150" aria-label="Nom de l’agence" />
-            <UiBouton type="submit" petit variante="primaire" icone="check-lg">Enregistrer</UiBouton>
-            <UiBouton petit @click="enEdition = null">Annuler</UiBouton>
-          </form>
-          <template v-else>
-            <span><span class="id-agence" title="Identifiant : il ne change pas quand on renomme l’agence">ID {{ a.id }}</span>
-              <span class="gras">{{ a.valeur }}</span></span>
-            <span v-if="peutModifierDonnees" class="actions-donnee">
-              <UiBouton variante="fantome" petit icone="pencil" icone-seule @click="enEdition = { id: a.id, valeur: a.valeur }">Renommer {{ a.valeur }}</UiBouton>
-              <UiBouton variante="fantome" petit icone="trash" icone-seule @click="supprimerAgence(a)">Supprimer {{ a.valeur }}</UiBouton>
-            </span>
-          </template>
-        </li>
-      </ul>
+      <h2 class="titre-section"><i class="bi bi-box-seam" aria-hidden="true" /> Livrables (contrôle) <span class="texte-xs texte-doux">(Tableau Livraison > Livraison)</span></h2>
+      <p class="texte-xs texte-doux">La valeur de « Livrables (contrôle) » selon le type de paiement de la prestation.</p>
+      <div class="regles-livrables">
+        <label v-for="t in TYPES_LIVRABLES" :key="t.cle" class="regle">
+          <span class="gras">{{ t.libelle }}</span>
+          <select class="saisie" :value="parametres.livrables?.[t.cle] ?? 'VIDE'" :disabled="!peutModifierDonnees" :aria-label="`Livrables pour le type ${t.libelle}`"
+            @change="changerLivrables(t.cle, ($event.target as HTMLSelectElement).value)">
+            <option v-for="(libelle, source) in parametres.sources_livrables ?? { QUANTITE: 'Quantité', TEMPS: 'Temps', FORFAIT: '1 (forfait)', VIDE: 'Vide' }"
+              :key="source" :value="source">{{ libelle }}</option>
+          </select>
+        </label>
+      </div>
     </section>
 
     <section v-if="actif.cle === 'donnees'" class="carte carte-corps donnees">
@@ -366,6 +405,7 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
         <span v-else class="texte-leger">Aucun</span>
       </template>
       <template #cellule-quantite="{ ligne }">{{ nombre(ligne.quantite) }}</template>
+      <template #cellule-livrables_controle="{ ligne }">{{ nombre(ligne.livrables_controle) }}</template>
       <template #cellule-temps="{ ligne }">{{ typeof ligne.temps === 'number' ? `${nombre(ligne.temps)} h` : '' }}</template>
       <template #cellule-date_livraison="{ ligne }">{{ date(ligne.date_livraison) }}</template>
       <!-- Livraison SharePoint : saisies -->
@@ -374,6 +414,12 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
       </template>
       <template v-if="estSharepoint" #actions-ligne="{ ligne }">
         <UiBouton variante="fantome" petit icone="clock-history" icone-seule @click.stop="ouvrirHistorique(ligne)">Historique de {{ ligne.projet }}</UiBouton>
+      </template>
+      <!-- DR : choisi ligne par ligne (liste de Données) -->
+      <template v-if="estSharepoint" #cellule-dr="{ ligne }">
+        <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.dr_id as number | null)" :options="optionsDr" :libelle="`DR de ${ligne.projet}`"
+          placeholder="Choisir" @choisi="(v) => enregistrerSharepoint(ligne, 'dr', v)" />
+        <span v-else>{{ ligne.dr }}</span>
       </template>
       <!-- Agence : celle de l'affaire (Marchés > Ajouter un marché), en lecture seule -->
       <template v-if="estSharepoint" #cellule-agence="{ ligne }">
@@ -440,6 +486,8 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
 .date-initiale { width: 150px; height: 32px; }
 .commentaire { min-width: 200px; height: 32px; }
 .difference { display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 4px; color: #1f2937; font-weight: 800; text-align: center; }
+.regles-livrables { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--e3); }
+.regle { display: flex; flex-direction: column; gap: 4px; font-size: var(--taille-s); }
 .apercu-couleurs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pastille-couleur { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--bordure-forte); }
 .couleurs-difference { display: flex; flex-wrap: wrap; gap: var(--e3); }

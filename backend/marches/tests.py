@@ -558,6 +558,20 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
         DroitRole.objects.create(role=role, module='tableau_livraison_livraison', action='voir', perimetre='TOUS')
         livraison = self.client.get('/api/marches/tableau-livraison/livraison/').data[0]
         self.assertEqual((livraison['etat'], livraison['total_encours'], livraison['pu'], livraison['facturable']), ('Livré', 'Livré', None, None))
+        # Livrables (contrôle) : type Horaire -> le temps (aucun pointage : vide) ; Quantité / Fixe -> la quantité ; réglable
+        self.assertIsNone(livraison['livrables_controle'])
+        self.client.patch(f'/api/marches/tableau-livraison/types-paiement/{prestation.id}/', {'type_paiement': 'FIXE'}, format='json')
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/livraison/').data[0]['livrables_controle'], 600.0)
+        self.client.put('/api/marches/tableau-livraison/parametres/', {'livrables': {'FIXE': 'FORFAIT'}}, format='json')
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/livraison/').data[0]['livrables_controle'], 1)
+        self.assertEqual(self.client.put('/api/marches/tableau-livraison/parametres/', {'livrables': {'FIXE': 'AUTRE'}}, format='json').status_code, 400)
+        # DR : liste de Données, choisi ligne par ligne, dans l'historique
+        dr = self.client.post('/api/marches/tableau-livraison/donnees/', {'valeur': 'DR Est', 'categorie': 'DR'}, format='json').data
+        self.client.patch(f'/api/marches/tableau-livraison/types-paiement/{prestation.id}/', {'tableau_sharepoint': 'CARTO'}, format='json')
+        ligne = self.client.patch(f'/api/marches/tableau-livraison/sharepoint-carto/{projet.id}/', {'dr': dr['id']}, format='json').data
+        self.assertEqual(ligne['dr'], 'DR Est')
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/sharepoint-carto/historique/').data[0]['libelle'], 'DR')
+        self.assertEqual(self.client.get('/api/marches/agences/').data[0]['valeur'], 'Tana')                    # le DR n'est pas une agence
         # Couleurs réglables (Données)
         reglage = self.client.put('/api/marches/tableau-livraison/parametres/', {'couleur_positive': '#ff0000', 'couleurs_factures': ['#111111', '#222222']},
                                   format='json').data

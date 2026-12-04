@@ -82,7 +82,7 @@ def lignes_sharepoint(code):
     h = float(ParametresRendement.actuels().heures_par_jour)
     projets, temps = projets_livres_details()
     projets = [p for p in projets if p.prestation.tableau_sharepoint == code]   # choisi dans Type de paiement
-    saisies = {l.projet_id: l for l in LivraisonSharepoint.objects.filter(projet__in=projets).select_related('responsable')}
+    saisies = {l.projet_id: l for l in LivraisonSharepoint.objects.filter(projet__in=projets).select_related('responsable', 'dr')}
     lignes = []
     for p in projets:
         l = saisies.get(p.id)
@@ -94,6 +94,8 @@ def lignes_sharepoint(code):
         responsables = list(p.affaire.responsables.all())
         lignes.append({
             'id': p.id,
+            # DR : choisi ligne par ligne (liste de Données)
+            'dr': l.dr.valeur if l and l.dr_id else '', 'dr_id': l.dr_id if l else None,
             # Agence : celle de l'affaire (Marchés > Ajouter un marché)
             'agence': p.affaire.agence.valeur if p.affaire.agence_id else '', 'agence_id': p.affaire.agence_id,
             # Un seul responsable, choisi parmi les responsables de l'affaire
@@ -113,13 +115,24 @@ def lignes_sharepoint(code):
     return lignes
 
 
+def valeur_livrables(source, quantite, heures):
+    """QUANTITE -> la quantité ; TEMPS -> le temps (h) ; FORFAIT -> 1 ; VIDE -> rien."""
+    return {'QUANTITE': quantite, 'TEMPS': round(heures, 2) if heures else None, 'FORFAIT': 1}.get(source)
+
+
 def lignes_livraison():
-    projets, _ = projets_livres_details()
+    from .models import ParametresTableauLivraison
+    regles = ParametresTableauLivraison.actuels().livrables
+    projets, temps = projets_livres_details()
     return [{
         'id': p.id, 'prestation': p.prestation.nom, 'num_affaire': p.affaire.num_affaire, 'nom_affaire': p.affaire.nom,
         'commune_ou_semaine': p.nom, 'unite': p.prestation.unite, 'pu': None, 'etat': 'Livré',
         'date_livraison': p.date_livraison_initiale.isoformat() if p.date_livraison_initiale else None,
-        'livrables_controle': None, 'echantillonage': None, 'total_encours': 'Livré', 'facturable': None,
+        'type_paiement': p.prestation.type_paiement,
+        # Selon le type de paiement de la prestation (règle réglable dans Tableau Livraison > Données)
+        'livrables_controle': valeur_livrables(regles.get(p.prestation.type_paiement or 'AUCUN', 'VIDE'), _nombre(p.quantite_totale),
+                                               float(temps.get(p.id, {}).get('temps') or 0)),
+        'echantillonage': None, 'total_encours': 'Livré', 'facturable': None,
     } for p in projets]
 
 
@@ -184,7 +197,7 @@ class TypePaiementView(APIView):
 
 
 
-CHAMPS_HISTORIQUE = {'responsable': 'Responsable', 'factures_libelle': 'Factures',
+CHAMPS_HISTORIQUE = {'dr': 'DR', 'responsable': 'Responsable', 'factures_libelle': 'Factures',
                      'commentaires': 'Commentaires', 'semaine_libelle': 'Semaine'}
 
 
@@ -210,6 +223,10 @@ class ModifierSharepointView(APIView):
         erreur = lambda champ, message: Response({'detail': message, 'erreurs': {champ: [message]}}, status=400)
         if 'agence' in d:
             return erreur('agence', 'L’agence se choisit sur l’affaire (Marchés > Ajouter un marché).')
+        if 'dr' in d:
+            ligne.dr = DonneeTableauLivraison.objects.filter(pk=d['dr'], categorie='DR').first() if d['dr'] else None
+            if d['dr'] and ligne.dr is None:
+                return erreur('dr', 'DR inconnu (Tableau Livraison > Données).')
         if 'responsable' in d:
             ligne.responsable = Employe.objects.filter(pk=d['responsable']).first() if d['responsable'] else None
             if ligne.responsable and not projet.affaire.responsables.filter(pk=ligne.responsable.pk).exists():
@@ -308,7 +325,8 @@ def parametres_dict():
     from .models import ParametresTableauLivraison
     p = ParametresTableauLivraison.actuels()
     return {'couleur_positive': p.couleur_positive, 'couleur_negative': p.couleur_negative, 'couleur_zero': p.couleur_zero,
-            'couleurs_factures': p.couleurs_factures}
+            'couleurs_factures': p.couleurs_factures, 'livrables': p.livrables,
+            'sources_livrables': ParametresTableauLivraison.SOURCES_LIVRABLES}
 
 
 class ParametresTableauLivraisonView(APIView):
@@ -338,6 +356,13 @@ class ParametresTableauLivraisonView(APIView):
             if not liste or not all(couleur.match(c) for c in liste):
                 return Response({'detail': 'Au moins une couleur, au format #RRGGBB.'}, status=400)
             p.couleurs_factures = liste[:24]
+        if 'livrables' in request.data:
+            regles = request.data['livrables'] or {}
+            if not isinstance(regles, dict) or any(k not in ParametresTableauLivraison.LIVRABLES_DEFAUT or v not in ParametresTableauLivraison.SOURCES_LIVRABLES
+                                                    for k, v in regles.items()):
+                return Response({'detail': 'Règle inconnue : pour Fixe, Horaire, Quantité ou Non renseigné, choisir Quantité, Temps, 1 (forfait) ou Vide.'},
+                                status=400)
+            p.livrables = {**p.livrables, **regles}
         p.save()
         return Response(parametres_dict())
 

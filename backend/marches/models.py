@@ -360,8 +360,8 @@ class JournalLivrable(models.Model):
 
 class DonneeTableauLivraison(models.Model):
     """Tableau Livraison > Données : les listes de choix (ex. les agences de Livraison SharePoint)."""
-    AGENCE = 'AGENCE'
-    CATEGORIES = [(AGENCE, 'Agence')]
+    AGENCE, DR = 'AGENCE', 'DR'
+    CATEGORIES = [(AGENCE, 'Agence'), (DR, 'DR')]
     categorie = models.CharField(max_length=20, choices=CATEGORIES, default=AGENCE)
     valeur = models.CharField(max_length=150)
     ordre = models.PositiveIntegerField(default=0)
@@ -379,6 +379,9 @@ class DonneeTableauLivraison(models.Model):
 class LivraisonSharepoint(models.Model):
     """Tableau Livraison > Livraison SharePoint : ce qui est saisi pour un projet / une commune livré."""
     projet = models.OneToOneField(Projet, on_delete=models.CASCADE, related_name='livraison_sharepoint')
+    # DR (liste de Tableau Livraison > Données), choisi ligne par ligne dans le tableau
+    dr = models.ForeignKey(DonneeTableauLivraison, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+                           limit_choices_to={'categorie': 'DR'})
     responsable = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     factures = models.DateField('factures (mois)', null=True, blank=True)        # le 1er du mois choisi
     commentaires = models.TextField(blank=True, default='')
@@ -398,15 +401,20 @@ class ParametresTableauLivraison(models.Model):
     couleur_zero = models.CharField(max_length=9, default='#00B050')
     # Une couleur par mois de facturation, dans l'ordre (la liste recommence au début si elle est trop courte)
     couleurs_factures = models.JSONField(default=list, blank=True)
+    # Livraison > « Livrables (contrôle) » selon le type de paiement : QUANTITE, TEMPS, FORFAIT (1) ou VIDE
+    livrables = models.JSONField(default=dict, blank=True)
 
+    LIVRABLES_DEFAUT = {'FIXE': 'QUANTITE', 'HORAIRE': 'TEMPS', 'QUANTITE': 'QUANTITE', 'AUCUN': 'VIDE'}
+    SOURCES_LIVRABLES = {'QUANTITE': 'Quantité', 'TEMPS': 'Temps', 'FORFAIT': '1 (forfait)', 'VIDE': 'Vide'}
     COULEURS_FACTURES_DEFAUT = ['#DBEAFE', '#FEF3C7', '#DCFCE7', '#FCE7F3', '#E0E7FF', '#FFEDD5', '#CCFBF1', '#F3E8FF']
 
     @classmethod
     def actuels(cls):
         objet, cree = cls.objects.get_or_create(pk=1)
-        if cree or not objet.couleurs_factures:
-            objet.couleurs_factures = list(cls.COULEURS_FACTURES_DEFAUT)
-            objet.save(update_fields=['couleurs_factures'])
+        if cree or not objet.couleurs_factures or not objet.livrables:
+            objet.couleurs_factures = objet.couleurs_factures or list(cls.COULEURS_FACTURES_DEFAUT)
+            objet.livrables = {**cls.LIVRABLES_DEFAUT, **(objet.livrables or {})}
+            objet.save(update_fields=['couleurs_factures', 'livrables'])
         return objet
 
 

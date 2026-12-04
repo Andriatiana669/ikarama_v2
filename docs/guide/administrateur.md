@@ -52,17 +52,20 @@ superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livr
 - **Type de paiement** : une ligne par prestation, avec son type de paiement (**Fixe**, **Horaire** ou **Quantité**) et
   son tableau **Livraison SharePoint** (CARTO, DG, GC ou RH), choisis directement dans le tableau (droit Modifier) ;
 - **Livraison** : une ligne par projet / commune **livré** (même règle que Paramètres > Livrable) ; État et Total
-  encours : « Livré » ; PU et Facturable : vides ;
+  encours : « Livré » ; PU et Facturable : vides ; **Livrables (contrôle)** selon le type de paiement de la prestation
+  (par défaut : Fixe et Quantité -> la quantité, Horaire -> le temps, non renseigné -> vide ; réglable dans Données) ;
 - **Livraison SharePoint CARTO, DG, GC et RH** : quatre tableaux, chacun avec son propre module strict ; chacun montre
   les projets livrés des prestations qui lui sont attribuées dans Type de paiement, avec son **historique** (bouton
   « Historique » pour tout le tableau, icône d'horloge pour une ligne). L'**Agence** vient de l'affaire (choisie dans
-  Marchés > Ajouter un marché). Dans chacun (droit Modifier pour saisir) : **Responsable** (un des responsables de l'affaire), **Factures** (calendrier « Mois Année »), **Commentaires** et
+  Marchés > Ajouter un marché). Dans chacun (droit Modifier pour saisir) : **DR** (liste de Données, choisi ligne par
+  ligne ; il n'apparaît pas dans le Marché), **Responsable** (un des responsables de l'affaire), **Factures** (calendrier « Mois Année »), **Commentaires** et
   **Semaine** (S1 à S52) se saisissent dans le tableau. **Date de livraison** et **Date de livraison initiale** viennent
   du projet (Marchés > Projets / Communes) et se mettent à jour toutes seules. **Rendement** = Quantités ÷ Temps ×
   heures par jour ; **Différence** = Date de livraison initiale − Date de livraison, en jours, avec une couleur selon
   qu'elle est positive, négative ou nulle. Les lignes sont **regroupées par mois de facturation**, une couleur par mois.
   Toutes les listes déroulantes ont une barre de recherche ;
-- **Données** : les listes de choix (les agences, chacune avec son **ID** : la renommer la renomme partout) et les **couleurs** (Différence positive / négative / 0, et la suite
+- **Données** : les listes de choix (**Agences** et **DR**, chaque valeur avec son **ID** : la renommer la renomme
+  partout), la règle des **Livrables (contrôle)** par type de paiement, et les **couleurs** (Différence positive / négative / 0, et la suite
   de couleurs des mois de facturation, avec « Couleur aléatoire » et « Mélanger »), modifiables avec le droit Modifier.
 
 Tous ces tableaux, comme celui de Paramètres > Livrable, utilisent le composant des feuilles (pagination, filtres,

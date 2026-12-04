@@ -104,7 +104,10 @@ export type TableauLivraison = 'types-paiement' | 'livraison' | `sharepoint-${Co
 export interface HistoriqueSharepoint { date: string; projet: string; projet_id: number; affaire: string; libelle: string
   ancienne_valeur: string; nouvelle_valeur: string; auteur: string }
 export interface DonneeTableau { id: number; categorie: string; valeur: string; ordre: number }
-export interface ParametresTableauLivraison { couleur_positive: string; couleur_negative: string; couleur_zero: string; couleurs_factures: string[] }
+export interface ParametresTableauLivraison { couleur_positive: string; couleur_negative: string; couleur_zero: string; couleurs_factures: string[]
+  /** Livrables (contrôle) : type de paiement (FIXE, HORAIRE, QUANTITE, AUCUN) -> QUANTITE, TEMPS, FORFAIT ou VIDE */
+  livrables?: Record<string, string>
+  sources_livrables?: Record<string, string> }
 export const tableauLivraisonApi = {
   lister: async <T = Record<string, unknown>>(tableau: TableauLivraison): Promise<T[]> =>
     (await apiClient.get(`/marches/tableau-livraison/${tableau}/`)).data,
