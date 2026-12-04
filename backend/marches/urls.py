@@ -6,7 +6,7 @@ from . import views
 from .configurations import ConfigurationResponsablesViewSet
 from .duree import DureeEstimativeView, ExportDureeEstimativeView
 from .livrable import BasculerLivrableView, ExportLivrablesView, JournalLivrableView, LivrablesView
-from .tableau_livraison import (MODULES as TABLEAUX_LIVRAISON, DonneesView, DonneeView, ExportTableauLivraisonView,
+from .tableau_livraison import (MODULES as TABLEAUX_LIVRAISON, AgencesView, DonneesView, DonneeView, ExportTableauLivraisonView,
                                 HistoriqueSharepointView, ModifierSharepointView, ParametresTableauLivraisonView,
                                 TableauLivraisonView, TypePaiementView)
 
@@ -28,6 +28,7 @@ urlpatterns = [
     *[path(f'tableau-livraison/{t}/historique/', HistoriqueSharepointView.as_view(tableau=t), name=f'{t}-historique')
       for t in TABLEAUX_LIVRAISON if t.startswith('sharepoint-')],
     path('tableau-livraison/donnees/', DonneesView.as_view(), name='tableau-livraison-donnees'),
+    path('agences/', AgencesView.as_view(), name='agences'),
     path('tableau-livraison/parametres/', ParametresTableauLivraisonView.as_view(), name='tableau-livraison-parametres'),
     path('tableau-livraison/donnees/<int:pk>/', DonneeView.as_view(), name='tableau-livraison-donnee'),
     *[path(f'tableau-livraison/{t}/', TableauLivraisonView.as_view(tableau=t), name=f'tableau-livraison-{t}')

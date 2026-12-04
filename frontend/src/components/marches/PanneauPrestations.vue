@@ -66,6 +66,9 @@ const filtres = computed<ChampFormulaire[]>(() =>
 const champs: ChampFormulaire[] = [
   { cle: 'nom', libelle: 'Nom de la prestation', type: 'texte', requis: true },
   { cle: 'unite', libelle: 'Unité', type: 'texte', requis: true, placeholder: 'ex. fiches, pages, km' },
+  { cle: 'tableau_sharepoint', libelle: 'Livraison SharePoint', type: 'choix', pleineLargeur: true,
+    options: ['CARTO', 'DG', 'GC', 'RH'].map((c) => ({ valeur: c, libelle: `Livraison SharePoint ${c}` })),
+    aide: 'Le tableau du Tableau Livraison où vont les projets livrés de cette prestation.' },
   {
     cle: 'valeurs_rendement', libelle: 'Rendements objectifs par jour', type: 'nombres', requis: true, pleineLargeur: true,
     placeholder: '/ jour', aide: 'Une ou plusieurs valeurs : elles seront proposées pour chaque projet.',

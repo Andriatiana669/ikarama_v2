@@ -530,14 +530,26 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
         self.assertEqual(self.client.patch(url, {'semaine': 53}, format='json').status_code, 400)
         # Les deux dates viennent du projet (Marché) : la Différence se met à jour toute seule
         Projet.objects.filter(pk=projet.pk).update(date_livraison_initiale=date(2027, 1, 2))
-        ligne = self.client.patch(url, {'agence': agence['id'], 'responsable': moi.id, 'factures': '2026-12', 'semaine': 51,
+        self.assertEqual(self.client.patch(url, {'agence': agence['id']}, format='json').status_code, 400)   # l'agence : sur l'affaire
+        Affaire.objects.filter(pk=affaire.pk).update(agence_id=agence['id'])
+        self.assertEqual(self.client.get('/api/marches/agences/').data, [{'id': agence['id'], 'valeur': 'Antananarivo'}])
+        ligne = self.client.patch(url, {'responsable': moi.id, 'factures': '2026-12', 'semaine': 51,
                                         'commentaires': 'RAS'}, format='json').data
         self.assertEqual((ligne['agence'], ligne['responsable'], ligne['factures_libelle'], ligne['semaine_libelle'], ligne['difference']),
                          ('Antananarivo', 'PR00001_Jean', 'Décembre 2026', 'S51', 2))     # 02/01/2027 − 31/12/2026
         # Historique du tableau : chaque changement, avec l'ancienne et la nouvelle valeur
         historique = self.client.get('/api/marches/tableau-livraison/sharepoint-carto/historique/').data
         self.assertEqual({h['libelle']: h['nouvelle_valeur'] for h in historique},
-                         {'Agence': 'Antananarivo', 'Responsable': 'PR00001_Jean', 'Factures': 'Décembre 2026', 'Commentaires': 'RAS', 'Semaine': 'S51'})
+                         {'Responsable': 'PR00001_Jean', 'Factures': 'Décembre 2026', 'Commentaires': 'RAS', 'Semaine': 'S51'})
+        # Renommer l'agence (Données) : l'affaire suit (lien par l'ID)
+        self.client.patch(f"/api/marches/tableau-livraison/donnees/{agence['id']}/", {'valeur': 'Tana'}, format='json')
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/sharepoint-carto/').data[0]['agence'], 'Tana')
+        # Formulaires du Marché : agence de l'affaire et tableau SharePoint de la prestation
+        reponse = self.client.patch(f'/api/marches/affaires/{affaire.id}/', {'agence': None}, format='json')
+        self.assertEqual((reponse.status_code, reponse.data['agence_nom']), (200, ''))
+        reponse = self.client.patch(f'/api/marches/prestations/{prestation.id}/', {'tableau_sharepoint': 'RH'}, format='json')
+        self.assertEqual((reponse.status_code, reponse.data['tableau_sharepoint']), (200, 'RH'))
+        self.client.patch(f'/api/marches/prestations/{prestation.id}/', {'tableau_sharepoint': 'CARTO'}, format='json')
         # Type de paiement : changer le tableau d'une prestation la déplace
         self.client.patch(f'/api/marches/tableau-livraison/types-paiement/{prestation.id}/', {'tableau_sharepoint': 'DG'}, format='json')
         self.assertEqual(len(self.client.get('/api/marches/tableau-livraison/sharepoint-dg/').data), 1)

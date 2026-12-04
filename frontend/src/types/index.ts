@@ -590,7 +590,8 @@ export interface Colonne {
 export interface ChampFormulaire {
   cle: string
   libelle: string
-  type: 'texte' | 'nombre' | 'zone' | 'select' | 'employe' | 'employes' | 'nombres' | 'date' | 'couleur' | 'case'
+  /** 'choix' : liste déroulante avec barre de recherche (mêmes options que 'select') */
+  type: 'texte' | 'nombre' | 'zone' | 'select' | 'choix' | 'employe' | 'employes' | 'nombres' | 'date' | 'couleur' | 'case'
   requis?: boolean
   aide?: string
   placeholder?: string

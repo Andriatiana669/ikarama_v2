@@ -7,6 +7,7 @@ import UiSaisie from '@/components/ui/UiSaisie.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import SelectEmploye from './SelectEmploye.vue'
 import SelectEmployes from './SelectEmployes.vue'
+import ChoixRecherche from './ChoixRecherche.vue'
 import UiListeNombres from '@/components/ui/UiListeNombres.vue'
 import UiCouleur from '@/components/ui/UiCouleur.vue'
 
@@ -56,6 +57,15 @@ onMounted(async () => {
       :options="options"
       :placeholder="champ.placeholder ?? (champ.requis ? undefined : '—')"
       :invalide="invalide"
+    />
+    <ChoixRecherche
+      v-else-if="champ.type === 'choix'"
+      :model-value="(modele as string | number | null) ?? null"
+      :options="(champ.options ?? []).map((o) => ({ valeur: o.valeur as string | number, libelle: o.libelle }))"
+      :libelle="champ.libelle"
+      :placeholder="champ.placeholder ?? 'Choisir'"
+      :vide="champ.requis ? null : '— Aucune —'"
+      @update:model-value="(v) => (modele = v as typeof modele)"
     />
     <UiSaisie
       v-else

@@ -174,6 +174,9 @@ class Affaire(Ordonnable, Horodatage):
     pointage_seul = models.BooleanField('pointage seulement (pas de feuille)', default=False)
     # Report DT : Quantité = Quantité linéaire × Surface ÷ Linéaire total (somme des quantités linéaires du projet)
     report_dt = models.BooleanField('report DT', default=False)
+    # Agence (liste de Tableau Livraison > Données) : reprise dans les tableaux Livraison SharePoint
+    agence = models.ForeignKey('DonneeTableauLivraison', on_delete=models.SET_NULL, null=True, blank=True, related_name='affaires',
+                               limit_choices_to={'categorie': 'AGENCE'})
     responsables = models.ManyToManyField(Employe, related_name='affaires_responsable')
     membres = models.ManyToManyField(Employe, related_name='affaires_membre')
     prestations = models.ManyToManyField(Prestation, through='AffairePrestation', related_name='affaires')
@@ -376,7 +379,6 @@ class DonneeTableauLivraison(models.Model):
 class LivraisonSharepoint(models.Model):
     """Tableau Livraison > Livraison SharePoint : ce qui est saisi pour un projet / une commune livré."""
     projet = models.OneToOneField(Projet, on_delete=models.CASCADE, related_name='livraison_sharepoint')
-    agence = models.ForeignKey(DonneeTableauLivraison, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     responsable = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     factures = models.DateField('factures (mois)', null=True, blank=True)        # le 1er du mois choisi
     commentaires = models.TextField(blank=True, default='')

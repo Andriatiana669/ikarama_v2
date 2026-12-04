@@ -106,7 +106,6 @@ async function chargerAgences() {
   }
 }
 onMounted(chargerAgences)
-const optionsAgences = computed(() => agences.value.map((a) => ({ valeur: a.id, libelle: a.valeur })))
 const optionsSemaines = Array.from({ length: 52 }, (_, i) => ({ valeur: i + 1, libelle: `S${i + 1}` }))
 // Couleurs réglables dans Données : la Différence (positive, négative, 0) et une couleur par mois de facturation
 const parametres = ref<ParametresTableauLivraison>({ couleur_positive: '#FFC7CE', couleur_negative: '#92D050', couleur_zero: '#00B050',
@@ -280,7 +279,7 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
 
     <!-- Données : listes de choix (agences) -->
     <section v-if="actif.cle === 'donnees'" class="carte carte-corps donnees">
-      <h2 class="titre-section"><i class="bi bi-building" aria-hidden="true" /> Agences <span class="texte-xs texte-doux">(liste « Agence » de Livraison SharePoint)</span></h2>
+      <h2 class="titre-section"><i class="bi bi-building" aria-hidden="true" /> Agences <span class="texte-xs texte-doux">(choisies sur l’affaire dans Marchés ; renommer une agence la renomme partout)</span></h2>
       <form v-if="peutModifierDonnees" class="ajout" @submit.prevent="ajouterAgence">
         <input v-model="nouvelleAgence" class="saisie" maxlength="150" placeholder="Nouvelle agence" aria-label="Nouvelle agence" />
         <UiBouton type="submit" variante="primaire" icone="plus-lg" :desactive="!nouvelleAgence.trim()">Ajouter</UiBouton>
@@ -294,7 +293,8 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
             <UiBouton petit @click="enEdition = null">Annuler</UiBouton>
           </form>
           <template v-else>
-            <span class="gras">{{ a.valeur }}</span>
+            <span><span class="id-agence" title="Identifiant : il ne change pas quand on renomme l’agence">ID {{ a.id }}</span>
+              <span class="gras">{{ a.valeur }}</span></span>
             <span v-if="peutModifierDonnees" class="actions-donnee">
               <UiBouton variante="fantome" petit icone="pencil" icone-seule @click="enEdition = { id: a.id, valeur: a.valeur }">Renommer {{ a.valeur }}</UiBouton>
               <UiBouton variante="fantome" petit icone="trash" icone-seule @click="supprimerAgence(a)">Supprimer {{ a.valeur }}</UiBouton>
@@ -375,10 +375,10 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
       <template v-if="estSharepoint" #actions-ligne="{ ligne }">
         <UiBouton variante="fantome" petit icone="clock-history" icone-seule @click.stop="ouvrirHistorique(ligne)">Historique de {{ ligne.projet }}</UiBouton>
       </template>
+      <!-- Agence : celle de l'affaire (Marchés > Ajouter un marché), en lecture seule -->
       <template v-if="estSharepoint" #cellule-agence="{ ligne }">
-        <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.agence_id as number | null)" :options="optionsAgences" :libelle="`Agence de ${ligne.projet}`"
-          placeholder="Choisir" @choisi="(v) => enregistrerSharepoint(ligne, 'agence', v)" />
-        <span v-else>{{ ligne.agence }}</span>
+        <span v-if="ligne.agence">{{ ligne.agence }}</span>
+        <span v-else class="texte-leger" title="À choisir sur l’affaire (Marchés > Ajouter un marché)">—</span>
       </template>
       <template v-if="estSharepoint" #cellule-responsable="{ ligne }">
         <ChoixRecherche v-if="peutModifierSharepoint" :model-value="(ligne.responsable_id as number | null)" :libelle="`Responsable de ${ligne.projet}`"
@@ -457,4 +457,5 @@ const nombre = (v: unknown) => (typeof v === 'number' ? formatNombre(v) : '')
 .liste-donnees { list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .liste-donnees li { display: flex; align-items: center; justify-content: space-between; gap: var(--e2); padding: 6px 10px; border-radius: var(--rayon-s); background: var(--surface-douce); }
 .liste-donnees li form { flex: 1; }
+.id-agence { display: inline-block; min-width: 46px; margin-right: 8px; padding: 1px 6px; border-radius: 4px; background: var(--marine-pale); color: var(--marine); font-size: var(--taille-xs); font-weight: 700; text-align: center; }
 </style>

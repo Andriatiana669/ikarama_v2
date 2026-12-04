@@ -5,7 +5,8 @@
          archives : affaires archivées, avec « Désarchiver »
 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { agencesApi } from '@/api'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { affairesApi } from '@/api'
 import { useConfirmation } from '@/composables/useConfirmation'
 import { useEdition } from '@/composables/useEdition'
@@ -56,6 +57,7 @@ const colonnes = computed<Colonne[]>(() => [
   { cle: 'statut', libelle: 'Statut', masqueeParDefaut: secondaire.value },
   { cle: 'responsables', libelle: 'Responsable', cleExport: 'responsables_details' },
   { cle: 'membres', libelle: 'Membres', cleExport: 'membres_details' },
+  { cle: 'agence_nom', libelle: 'Agence', triable: false },
   { cle: 'pointage_seul', libelle: 'Options', cleExport: 'pointage_seul' },
   { cle: 'cree_par', libelle: 'Créée par', cleExport: 'cree_par_details', masqueeParDefaut: secondaire.value },
   { cle: 'cree_le', libelle: 'Créée le', triable: true, masqueeParDefaut: secondaire.value },
@@ -120,6 +122,15 @@ const filtres: ChampFormulaire[] = [
   { cle: 'membre', libelle: 'Membre', type: 'employe' },
 ]
 
+// Agences (Tableau Livraison > Données) : liste avec recherche ; elle remplit la colonne Agence des Livraison SharePoint
+const optionsAgences = reactive<{ valeur: number; libelle: string }[]>([])
+onMounted(async () => {
+  try {
+    optionsAgences.splice(0, optionsAgences.length, ...(await agencesApi()).map((a) => ({ valeur: a.id, libelle: a.valeur })))
+  } catch {
+    // liste vide : le champ reste disponible, sans choix
+  }
+})
 const champs: ChampFormulaire[] = [
   { cle: 'num_affaire', libelle: "N° d'affaire", type: 'texte', aide: 'Facultatif' },
   { cle: 'nom', libelle: "Nom de l'affaire", type: 'texte', requis: true },
@@ -127,6 +138,8 @@ const champs: ChampFormulaire[] = [
   { cle: 'membres', libelle: 'Membres', type: 'employes', requis: true, pleineLargeur: true, boutonTous: true },
   { cle: 'pointage_seul', libelle: 'Pointage seulement (pas de feuille)', type: 'case', pleineLargeur: true,
     aide: 'Affaire suivie au pointage sans feuille : les Contrôles de cohérence ne la signalent pas. On peut quand même lui créer une feuille.' },
+  { cle: 'agence', libelle: 'Agence', type: 'choix', options: optionsAgences, pleineLargeur: true,
+    aide: 'Liste de Tableau Livraison > Données ; reprise dans les tableaux Livraison SharePoint.' },
   { cle: 'report_dt', libelle: 'Report DT', type: 'case', pleineLargeur: true,
     aide: 'Surface (m²) par projet / commune et Quantité linéaire (ML) par description : Quantité = Quantité linéaire × Surface ÷ Linéaire total (somme du projet).' },
 ]

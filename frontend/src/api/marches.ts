@@ -137,3 +137,6 @@ export const tableauLivraisonApi = {
     await apiClient.delete(`/marches/tableau-livraison/donnees/${id}/`)
   },
 }
+
+/** Les agences (Tableau Livraison > Données) pour le formulaire d'affaire : lisible par tous */
+export const agencesApi = async (): Promise<{ id: number; valeur: string }[]> => (await apiClient.get('/marches/agences/')).data

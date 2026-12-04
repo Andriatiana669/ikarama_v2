@@ -23,6 +23,9 @@ utilisée par le Tableau Livraison).
    **« Ajouter l'équipe de… »** ajoute d'un coup tous les subordonnés d'une personne (sous-équipes comprises), sans elle.
    Dans Responsables, **« Ajouter une configuration… »** ajoute un groupe préparé dans Paramètres > Configurations
    Responsables, et la configuration par défaut est déjà remplie pour une nouvelle affaire.
+   Choisissez l'**Agence** de l'affaire (liste avec recherche, gérée dans Tableau Livraison > Données) : elle est
+   reprise dans les tableaux Livraison SharePoint. Dans le formulaire d'une **prestation**, le champ **Livraison
+   SharePoint** (CARTO, DG, GC ou RH) indique le tableau où vont ses projets livrés.
    Cochez **« Pointage seulement (pas de feuille) »** pour une affaire suivie au pointage sans feuille : les Contrôles de
    cohérence ne la signalent plus (on peut quand même lui créer une feuille).
 2. **Prestations** : cochez les prestations de l'affaire.

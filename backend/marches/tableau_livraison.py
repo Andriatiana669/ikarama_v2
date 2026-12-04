@@ -68,7 +68,7 @@ def _nombre(valeur):
 def projets_livres_details():
     """Les projets / communes livrés avec ce qui est déjà connu (affaire, responsables, quantités, temps, livraison)."""
     from .suivi import resumes
-    projets = list(Projet.objects.filter(pk__in=projets_livres()).select_related('affaire', 'prestation')
+    projets = list(Projet.objects.filter(pk__in=projets_livres()).select_related('affaire__agence', 'prestation')
                    .prefetch_related('affaire__responsables').annotate(quantite_totale=Sum('descriptions__quantite'))
                    .order_by('affaire__nom', 'prestation__nom', 'nom'))
     temps = resumes('projet', [p.id for p in projets])
@@ -82,7 +82,7 @@ def lignes_sharepoint(code):
     h = float(ParametresRendement.actuels().heures_par_jour)
     projets, temps = projets_livres_details()
     projets = [p for p in projets if p.prestation.tableau_sharepoint == code]   # choisi dans Type de paiement
-    saisies = {l.projet_id: l for l in LivraisonSharepoint.objects.filter(projet__in=projets).select_related('agence', 'responsable')}
+    saisies = {l.projet_id: l for l in LivraisonSharepoint.objects.filter(projet__in=projets).select_related('responsable')}
     lignes = []
     for p in projets:
         l = saisies.get(p.id)
@@ -94,7 +94,8 @@ def lignes_sharepoint(code):
         responsables = list(p.affaire.responsables.all())
         lignes.append({
             'id': p.id,
-            'agence': l.agence.valeur if l and l.agence else '', 'agence_id': l.agence_id if l else None,
+            # Agence : celle de l'affaire (Marchés > Ajouter un marché)
+            'agence': p.affaire.agence.valeur if p.affaire.agence_id else '', 'agence_id': p.affaire.agence_id,
             # Un seul responsable, choisi parmi les responsables de l'affaire
             'responsable': l.responsable.identifiant if l and l.responsable else '', 'responsable_id': l.responsable_id if l else None,
             'responsables': [{'id': r.id, 'identifiant': r.identifiant, 'nom_affiche': r.nom_affiche} for r in responsables],
@@ -183,7 +184,7 @@ class TypePaiementView(APIView):
 
 
 
-CHAMPS_HISTORIQUE = {'agence': 'Agence', 'responsable': 'Responsable', 'factures_libelle': 'Factures',
+CHAMPS_HISTORIQUE = {'responsable': 'Responsable', 'factures_libelle': 'Factures',
                      'commentaires': 'Commentaires', 'semaine_libelle': 'Semaine'}
 
 
@@ -208,9 +209,7 @@ class ModifierSharepointView(APIView):
         d = request.data
         erreur = lambda champ, message: Response({'detail': message, 'erreurs': {champ: [message]}}, status=400)
         if 'agence' in d:
-            ligne.agence = DonneeTableauLivraison.objects.filter(pk=d['agence'], categorie='AGENCE').first() if d['agence'] else None
-            if d['agence'] and ligne.agence is None:
-                return erreur('agence', 'Agence inconnue (Tableau Livraison > Données).')
+            return erreur('agence', 'L’agence se choisit sur l’affaire (Marchés > Ajouter un marché).')
         if 'responsable' in d:
             ligne.responsable = Employe.objects.filter(pk=d['responsable']).first() if d['responsable'] else None
             if ligne.responsable and not projet.affaire.responsables.filter(pk=ligne.responsable.pk).exists():
@@ -341,3 +340,13 @@ class ParametresTableauLivraisonView(APIView):
             p.couleurs_factures = liste[:24]
         p.save()
         return Response(parametres_dict())
+
+
+
+class AgencesView(APIView):
+    """La liste des agences (id et nom) pour le formulaire d'affaire : lisible par toute personne connectée.
+    Leur gestion (ajouter, renommer, supprimer) reste dans Tableau Livraison > Données."""
+
+    def get(self, request):
+        from .models import DonneeTableauLivraison
+        return Response([{'id': a.id, 'valeur': a.valeur} for a in DonneeTableauLivraison.objects.filter(categorie='AGENCE')])

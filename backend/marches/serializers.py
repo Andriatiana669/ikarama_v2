@@ -8,7 +8,7 @@ from autorisations.acces import q_visible
 from utilisateurs.models import Employe
 from utilisateurs.serializers import EmployeResumeSerializer
 
-from .models import Affaire, Description, Prestation, Projet, RendementObjectif, Statut, Tache
+from .models import DonneeTableauLivraison, Affaire, Description, Prestation, Projet, RendementObjectif, Statut, Tache
 from .suivi import SuiviMixin
 
 
@@ -26,6 +26,11 @@ class RendementSerializer(serializers.ModelSerializer):
 
 
 class PrestationSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
+    # Le tableau Livraison SharePoint de la prestation (aussi modifiable dans Tableau Livraison > Type de paiement)
+    tableau_sharepoint = serializers.ChoiceField(choices=Prestation.TABLEAUX_SHAREPOINT, allow_blank=True, allow_null=True, required=False)
+
+    def validate_tableau_sharepoint(self, valeur):
+        return valeur or ''
     niveau_suivi = 'prestation'   # dans l'affaire de ?affaire=
     # Lecture : [{"id": 3, "valeur": "120.00"}, ...]  ·  Écriture : [120, 80.5]
     rendements = RendementSerializer(many=True, read_only=True)
@@ -39,7 +44,7 @@ class PrestationSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer)
 
     class Meta:
         model = Prestation
-        fields = ['id', 'nom', 'unite', 'rendements', 'valeurs_rendement', 'temps', 'temps_tache', 'statut', 'cochee', 'nb_projets',
+        fields = ['id', 'nom', 'unite', 'tableau_sharepoint', 'rendements', 'valeurs_rendement', 'temps', 'temps_tache', 'statut', 'cochee', 'nb_projets',
                   'cree_par_details', 'cree_le']
 
     def get_temps(self, obj):
@@ -129,6 +134,13 @@ class PersonnesField(serializers.PrimaryKeyRelatedField):
 
 
 class AffaireSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
+    # Agence (Tableau Livraison > Données), reprise dans les tableaux Livraison SharePoint
+    agence = serializers.PrimaryKeyRelatedField(queryset=DonneeTableauLivraison.objects.filter(categorie='AGENCE'),
+                                                allow_null=True, required=False)
+    agence_nom = serializers.SerializerMethodField()
+
+    def get_agence_nom(self, obj):
+        return obj.agence.valeur if obj.agence_id else ''
     niveau_suivi = 'affaire'
     responsables = PersonnesField(many=True, allow_empty=False)
     membres = PersonnesField(many=True, allow_empty=False)
@@ -146,7 +158,7 @@ class AffaireSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
         model = Affaire
         fields = ['id', 'num_affaire', 'nom', 'temps', 'temps_tache', 'statut', 'responsables', 'responsables_details',
                   'membres', 'membres_details', 'nb_prestations', 'mon_role', 'actif', 'cree_par_details',
-                  'cree_le', 'modifie_le', 'pointage_seul', 'report_dt']
+                  'cree_le', 'modifie_le', 'pointage_seul', 'report_dt', 'agence', 'agence_nom']
         extra_kwargs = {'actif': {'read_only': True}}
 
     def get_statut(self, obj):
