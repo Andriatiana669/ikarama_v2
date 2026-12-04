@@ -47,10 +47,26 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/livraison/TableauLivraison.vue'),
     meta: { titre: 'Livraison', section: 'Tableau Livraison', module: 'tableau_livraison_livraison', moduleParent: 'tableau_livraison', onglet: 'livraison' },
   },
+  { path: '/tableau-livraison/livraison-sharepoint', redirect: '/tableau-livraison/livraison-sharepoint-carto' },
   {
-    path: '/tableau-livraison/livraison-sharepoint',
+    path: '/tableau-livraison/livraison-sharepoint-carto',
     component: () => import('@/views/livraison/TableauLivraison.vue'),
-    meta: { titre: 'Livraison Sharepoint', section: 'Tableau Livraison', module: 'tableau_livraison_sharepoint', moduleParent: 'tableau_livraison', onglet: 'sharepoint' },
+    meta: { titre: 'Livraison SharePoint CARTO', section: 'Tableau Livraison', module: 'tableau_livraison_sharepoint_carto', moduleParent: 'tableau_livraison', onglet: 'sharepoint-carto' },
+  },
+  {
+    path: '/tableau-livraison/livraison-sharepoint-dg',
+    component: () => import('@/views/livraison/TableauLivraison.vue'),
+    meta: { titre: 'Livraison SharePoint DG', section: 'Tableau Livraison', module: 'tableau_livraison_sharepoint_dg', moduleParent: 'tableau_livraison', onglet: 'sharepoint-dg' },
+  },
+  {
+    path: '/tableau-livraison/livraison-sharepoint-gc',
+    component: () => import('@/views/livraison/TableauLivraison.vue'),
+    meta: { titre: 'Livraison SharePoint GC', section: 'Tableau Livraison', module: 'tableau_livraison_sharepoint_gc', moduleParent: 'tableau_livraison', onglet: 'sharepoint-gc' },
+  },
+  {
+    path: '/tableau-livraison/livraison-sharepoint-rh',
+    component: () => import('@/views/livraison/TableauLivraison.vue'),
+    meta: { titre: 'Livraison SharePoint RH', section: 'Tableau Livraison', module: 'tableau_livraison_sharepoint_rh', moduleParent: 'tableau_livraison', onglet: 'sharepoint-rh' },
   },
   {
     path: '/tableau-livraison/donnees',

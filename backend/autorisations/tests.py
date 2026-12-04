@@ -439,12 +439,12 @@ class ModulesStrictsTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertEqual(moi['autorisations']['marches_affaires'][0], 'voir')           # le reste : tout
         user = _User.objects.get(username='PR00001')
         self.assertFalse(peut(user, 'tableau_livraison_paiement', 'voir'))
-        self.assertFalse(peut(user, 'tableau_livraison_sharepoint', 'voir'))
+        self.assertFalse(peut(user, 'tableau_livraison_sharepoint_carto', 'voir'))
         role = Role.objects.create(nom='Livraison')
         DroitRole.objects.create(role=role, module='tableau_livraison', action='voir', perimetre='TOUS')
         DroitRole.objects.create(role=role, module='tableau_livraison_paiement', action='voir', perimetre='TOUS')
         AttributionRole.objects.create(role=role, critere='MATRICULE', employe=self.moi)
         moi = self.client.get('/api/auth/moi/').data
         self.assertEqual((moi['autorisations']['tableau_livraison'], moi['autorisations']['tableau_livraison_paiement'],
-                          moi['autorisations']['tableau_livraison_livraison'], moi['autorisations']['tableau_livraison_sharepoint']),
+                          moi['autorisations']['tableau_livraison_livraison'], moi['autorisations']['tableau_livraison_sharepoint_carto']),
                          (['voir'], ['voir'], [], []))

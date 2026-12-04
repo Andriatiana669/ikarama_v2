@@ -6,8 +6,9 @@ from . import views
 from .configurations import ConfigurationResponsablesViewSet
 from .duree import DureeEstimativeView, ExportDureeEstimativeView
 from .livrable import BasculerLivrableView, ExportLivrablesView, JournalLivrableView, LivrablesView
-from .tableau_livraison import (DonneesView, DonneeView, ExportTableauLivraisonView, ModifierSharepointView,
-                                ParametresTableauLivraisonView, TableauLivraisonView, TypePaiementView)
+from .tableau_livraison import (MODULES as TABLEAUX_LIVRAISON, DonneesView, DonneeView, ExportTableauLivraisonView,
+                                HistoriqueSharepointView, ModifierSharepointView, ParametresTableauLivraisonView,
+                                TableauLivraisonView, TypePaiementView)
 
 router = SimpleRouter()
 router.register('affaires', views.AffaireViewSet, basename='affaire')
@@ -22,14 +23,17 @@ urlpatterns = [
     path('duree-estimative/', DureeEstimativeView.as_view(), name='duree-estimative'),
     path('livrables/', LivrablesView.as_view(), name='livrables'),
     path('tableau-livraison/types-paiement/<int:pk>/', TypePaiementView.as_view(), name='type-paiement'),
-    path('tableau-livraison/sharepoint/<int:pk>/', ModifierSharepointView.as_view(), name='sharepoint-modifier'),
+    *[path(f'tableau-livraison/{t}/<int:pk>/', ModifierSharepointView.as_view(tableau=t), name=f'{t}-modifier')
+      for t in TABLEAUX_LIVRAISON if t.startswith('sharepoint-')],
+    *[path(f'tableau-livraison/{t}/historique/', HistoriqueSharepointView.as_view(tableau=t), name=f'{t}-historique')
+      for t in TABLEAUX_LIVRAISON if t.startswith('sharepoint-')],
     path('tableau-livraison/donnees/', DonneesView.as_view(), name='tableau-livraison-donnees'),
     path('tableau-livraison/parametres/', ParametresTableauLivraisonView.as_view(), name='tableau-livraison-parametres'),
     path('tableau-livraison/donnees/<int:pk>/', DonneeView.as_view(), name='tableau-livraison-donnee'),
     *[path(f'tableau-livraison/{t}/', TableauLivraisonView.as_view(tableau=t), name=f'tableau-livraison-{t}')
-      for t in ('types-paiement', 'sharepoint', 'livraison')],
+      for t in TABLEAUX_LIVRAISON if t != 'donnees'],
     *[path(f'tableau-livraison/{t}/exporter/', ExportTableauLivraisonView.as_view(tableau=t), name=f'tableau-livraison-{t}-exporter')
-      for t in ('types-paiement', 'sharepoint', 'livraison')],
+      for t in TABLEAUX_LIVRAISON if t != 'donnees'],
     path('livrables/journal/', JournalLivrableView.as_view(), name='livrables-journal'),
     path('livrables/exporter/', ExportLivrablesView.as_view(), name='livrables-exporter'),
     path('livrables/<int:pk>/debloquer/', BasculerLivrableView.as_view(action_livrable='debloquer'), name='livrable-debloquer'),

@@ -42,6 +42,9 @@ class Prestation(Ordonnable, Horodatage):
     # Tableau Livraison > Type de paiement : comment la prestation est payée
     TYPES_PAIEMENT = [('FIXE', 'Fixe'), ('HORAIRE', 'Horaire'), ('QUANTITE', 'Quantité')]
     type_paiement = models.CharField('type de paiement', max_length=10, choices=TYPES_PAIEMENT, blank=True, default='')
+    # Tableau Livraison : le tableau Livraison SharePoint où vont les projets livrés de cette prestation
+    TABLEAUX_SHAREPOINT = [('CARTO', 'CARTO'), ('DG', 'DG'), ('GC', 'GC'), ('RH', 'RH')]
+    tableau_sharepoint = models.CharField('Livraison SharePoint', max_length=5, choices=TABLEAUX_SHAREPOINT, blank=True, default='')
 
     class Meta:
         ordering = ['ordre', 'id']
@@ -403,3 +406,21 @@ class ParametresTableauLivraison(models.Model):
             objet.couleurs_factures = list(cls.COULEURS_FACTURES_DEFAUT)
             objet.save(update_fields=['couleurs_factures'])
         return objet
+
+
+
+class HistoriqueSharepoint(models.Model):
+    """Tableau Livraison > Livraison SharePoint : qui a changé quoi (comme l'historique des feuilles)."""
+    tableau = models.CharField(max_length=5)                     # CARTO, DG, GC, RH
+    projet = models.ForeignKey(Projet, on_delete=models.CASCADE, related_name='historique_sharepoint')
+    champ = models.CharField(max_length=40)
+    libelle = models.CharField(max_length=60)
+    ancienne_valeur = models.TextField(blank=True, default='')
+    nouvelle_valeur = models.TextField(blank=True, default='')
+    auteur = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    date = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Historique Livraison SharePoint'
+        verbose_name_plural = 'Historique Livraison SharePoint'
+        ordering = ['-date', '-id']

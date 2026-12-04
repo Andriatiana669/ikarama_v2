@@ -49,10 +49,13 @@ lignes, et le créateur ou un responsable importe les données de la feuille.
 **Tableau Livraison** : modules **stricts** (badge « Strict ») : **même le
 superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livraison » et sur chaque sous-onglet voulu :
 
-- **Type de paiement** : une ligne par prestation, avec son type de paiement (**Fixe**, **Horaire** ou **Quantité**),
-  choisi directement dans le tableau (droit Modifier) ;
-- **Livraison** et **Livraison Sharepoint** : une ligne par projet / commune **livré** (même règle que Paramètres >
-  Livrable). Dans **Livraison Sharepoint** (droit Modifier pour saisir) : **Agence** (liste des Données),
+- **Type de paiement** : une ligne par prestation, avec son type de paiement (**Fixe**, **Horaire** ou **Quantité**) et
+  son tableau **Livraison SharePoint** (CARTO, DG, GC ou RH), choisis directement dans le tableau (droit Modifier) ;
+- **Livraison** : une ligne par projet / commune **livré** (même règle que Paramètres > Livrable) ; État et Total
+  encours : « Livré » ; PU et Facturable : vides ;
+- **Livraison SharePoint CARTO, DG, GC et RH** : quatre tableaux, chacun avec son propre module strict ; chacun montre
+  les projets livrés des prestations qui lui sont attribuées dans Type de paiement, avec son **historique** (bouton
+  « Historique » pour tout le tableau, icône d'horloge pour une ligne). Dans chacun (droit Modifier pour saisir) : **Agence** (liste des Données),
   **Responsable** (un des responsables de l'affaire), **Factures** (calendrier « Mois Année »), **Commentaires** et
   **Semaine** (S1 à S52) se saisissent dans le tableau. **Date de livraison** et **Date de livraison initiale** viennent
   du projet (Marchés > Projets / Communes) et se mettent à jour toutes seules. **Rendement** = Quantités ÷ Temps ×

@@ -35,8 +35,20 @@ from .livrable import projets_livres
 from .models import Prestation, Projet
 
 ONGLET = 'tableau_livraison'
-MODULES = {'types-paiement': 'tableau_livraison_paiement', 'sharepoint': 'tableau_livraison_sharepoint',
-           'livraison': 'tableau_livraison_livraison', 'donnees': 'tableau_livraison_donnees'}
+SHAREPOINT = ('CARTO', 'DG', 'GC', 'RH')
+MODULES = {'types-paiement': 'tableau_livraison_paiement', 'livraison': 'tableau_livraison_livraison',
+           'donnees': 'tableau_livraison_donnees',
+           **{f'sharepoint-{c.lower()}': f'tableau_livraison_sharepoint_{c.lower()}' for c in SHAREPOINT}}
+
+
+def code_sharepoint(tableau):
+    """« sharepoint-carto » -> « CARTO » ; autre tableau -> None."""
+    return tableau.split('-', 1)[1].upper() if tableau.startswith('sharepoint-') else None
+
+
+def peut_un_sharepoint(user):
+    from autorisations.droits import peut
+    return any(peut(user, MODULES[f'sharepoint-{c.lower()}'], 'voir') for c in SHAREPOINT)
 MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
 
 
@@ -63,12 +75,13 @@ def projets_livres_details():
     return projets, temps
 
 
-def lignes_sharepoint():
+def lignes_sharepoint(code):
     from rendements.models import ParametresRendement
 
     from .models import LivraisonSharepoint
     h = float(ParametresRendement.actuels().heures_par_jour)
     projets, temps = projets_livres_details()
+    projets = [p for p in projets if p.prestation.tableau_sharepoint == code]   # choisi dans Type de paiement
     saisies = {l.projet_id: l for l in LivraisonSharepoint.objects.filter(projet__in=projets).select_related('agence', 'responsable')}
     lignes = []
     for p in projets:
@@ -103,19 +116,22 @@ def lignes_livraison():
     projets, _ = projets_livres_details()
     return [{
         'id': p.id, 'prestation': p.prestation.nom, 'num_affaire': p.affaire.num_affaire, 'nom_affaire': p.affaire.nom,
-        'commune_ou_semaine': p.nom, 'unite': p.prestation.unite, 'pu': None, 'etat': '',
+        'commune_ou_semaine': p.nom, 'unite': p.prestation.unite, 'pu': None, 'etat': 'Livré',
         'date_livraison': p.date_livraison_initiale.isoformat() if p.date_livraison_initiale else None,
-        'livrables_controle': None, 'echantillonage': None, 'total_encours': None, 'facturable': None,
+        'livrables_controle': None, 'echantillonage': None, 'total_encours': 'Livré', 'facturable': None,
     } for p in projets]
 
 
 def lignes_types_paiement():
     return [{'id': p.id, 'prestation': p.nom, 'unite': p.unite, 'type_paiement': p.type_paiement,
-             'type_paiement_libelle': p.get_type_paiement_display() if p.type_paiement else ''}
+             'type_paiement_libelle': p.get_type_paiement_display() if p.type_paiement else '',
+             'tableau_sharepoint': p.tableau_sharepoint,
+             'tableau_sharepoint_libelle': f'Livraison SharePoint {p.tableau_sharepoint}' if p.tableau_sharepoint else ''}
             for p in Prestation.objects.order_by('nom')]
 
 
-LIGNES = {'types-paiement': lignes_types_paiement, 'sharepoint': lignes_sharepoint, 'livraison': lignes_livraison}
+LIGNES = {'types-paiement': lignes_types_paiement, 'livraison': lignes_livraison,
+          **{f'sharepoint-{c.lower()}': (lambda c=c: lignes_sharepoint(c)) for c in SHAREPOINT}}
 
 
 class TableauLivraisonView(APIView):
@@ -138,8 +154,9 @@ class ExportTableauLivraisonView(APIView):
         lignes = LIGNES[self.tableau]()
         if not colonnes:
             colonnes = [{'cle': k, 'libelle': k} for k in (lignes[0].keys() if lignes else [])]
-        noms = {'types-paiement': 'Type de paiement', 'sharepoint': 'Livraison SharePoint', 'livraison': 'Livraison'}
-        if self.tableau == 'sharepoint':   # libellés lisibles dans le fichier
+        noms = {'types-paiement': 'Type de paiement', 'livraison': 'Livraison',
+                **{f'sharepoint-{c.lower()}': f'Livraison SharePoint {c}' for c in SHAREPOINT}}
+        if code_sharepoint(self.tableau):   # libellés lisibles dans le fichier
             for l in lignes:
                 l['factures'], l['semaine'] = l['factures_libelle'], l['semaine_libelle']
         return reponse_excel(noms[self.tableau], colonnes, lignes)
@@ -151,18 +168,28 @@ class TypePaiementView(APIView):
         prestation = Prestation.objects.filter(pk=pk).first()
         if prestation is None:
             return Response({'detail': 'Prestation introuvable.'}, status=404)
-        valeur = str(request.data.get('type_paiement') or '')
-        if valeur not in {'', *dict(Prestation.TYPES_PAIEMENT)}:
-            return Response({'detail': 'Type de paiement inconnu (Fixe, Horaire ou Quantité).'}, status=400)
-        prestation.type_paiement = valeur
-        prestation.save(update_fields=['type_paiement'])
-        return Response({'id': prestation.id, 'type_paiement': valeur,
-                         'type_paiement_libelle': prestation.get_type_paiement_display() if valeur else ''})
+        if 'type_paiement' in request.data:
+            valeur = str(request.data.get('type_paiement') or '')
+            if valeur not in {'', *dict(Prestation.TYPES_PAIEMENT)}:
+                return Response({'detail': 'Type de paiement inconnu (Fixe, Horaire ou Quantité).'}, status=400)
+            prestation.type_paiement = valeur
+        if 'tableau_sharepoint' in request.data:
+            valeur = str(request.data.get('tableau_sharepoint') or '')
+            if valeur not in {'', *SHAREPOINT}:
+                return Response({'detail': 'Tableau inconnu (CARTO, DG, GC ou RH).'}, status=400)
+            prestation.tableau_sharepoint = valeur
+        prestation.save(update_fields=['type_paiement', 'tableau_sharepoint'])
+        return next(Response(l) for l in lignes_types_paiement() if l['id'] == prestation.id)
 
+
+
+CHAMPS_HISTORIQUE = {'agence': 'Agence', 'responsable': 'Responsable', 'factures_libelle': 'Factures',
+                     'commentaires': 'Commentaires', 'semaine_libelle': 'Semaine'}
 
 
 class ModifierSharepointView(APIView):
-    """Saisie d'une ligne de Livraison SharePoint (droit Modifier)."""
+    """Saisie d'une ligne de Livraison SharePoint (droit Modifier), inscrite dans l'historique du tableau."""
+    tableau = None
 
     def patch(self, request, pk):
         from datetime import date as Date
@@ -170,10 +197,13 @@ class ModifierSharepointView(APIView):
         from utilisateurs.models import Employe
 
         from .models import DonneeTableauLivraison, LivraisonSharepoint
-        verifier_onglet(request.user, 'sharepoint', 'modifier')
-        projet = Projet.objects.select_related('affaire').filter(pk=pk, pk__in=projets_livres()).first()
+        verifier_onglet(request.user, self.tableau, 'modifier')
+        code = code_sharepoint(self.tableau)
+        projet = Projet.objects.select_related('affaire', 'prestation').filter(pk=pk, pk__in=projets_livres(),
+                                                                                prestation__tableau_sharepoint=code).first()
         if projet is None:
-            return Response({'detail': 'Projet livré introuvable.'}, status=404)
+            return Response({'detail': 'Projet livré introuvable dans ce tableau.'}, status=404)
+        avant = next((l for l in lignes_sharepoint(code) if l['id'] == projet.id), {})
         ligne, _ = LivraisonSharepoint.objects.get_or_create(projet=projet)
         d = request.data
         erreur = lambda champ, message: Response({'detail': message, 'erreurs': {champ: [message]}}, status=400)
@@ -199,7 +229,29 @@ class ModifierSharepointView(APIView):
                 return erreur('semaine', 'Semaine de S1 à S52.')
             ligne.semaine = int(semaine) if semaine not in (None, '') else None
         ligne.save()
-        return Response(next(l for l in lignes_sharepoint() if l['id'] == projet.id))
+        apres = next(l for l in lignes_sharepoint(code) if l['id'] == projet.id)
+        from .models import HistoriqueSharepoint
+        auteur = getattr(request.user, 'employe', None)
+        for champ, libelle in CHAMPS_HISTORIQUE.items():
+            if str(avant.get(champ) or '') != str(apres.get(champ) or ''):
+                HistoriqueSharepoint.objects.create(tableau=code, projet=projet, champ=champ, libelle=libelle, auteur=auteur,
+                                                    ancienne_valeur=str(avant.get(champ) or ''), nouvelle_valeur=str(apres.get(champ) or ''))
+        return Response(apres)
+
+
+class HistoriqueSharepointView(APIView):
+    """L'historique d'un tableau Livraison SharePoint (?projet= pour une ligne)."""
+    tableau = None
+
+    def get(self, request):
+        from .models import HistoriqueSharepoint
+        verifier_onglet(request.user, self.tableau)
+        historique = HistoriqueSharepoint.objects.filter(tableau=code_sharepoint(self.tableau)).select_related('projet__affaire', 'auteur')
+        if str(request.query_params.get('projet') or '').isdigit():
+            historique = historique.filter(projet_id=request.query_params['projet'])
+        return Response([{'date': h.date, 'projet': h.projet.nom, 'projet_id': h.projet_id, 'affaire': h.projet.affaire.nom,
+                          'libelle': h.libelle, 'ancienne_valeur': h.ancienne_valeur, 'nouvelle_valeur': h.nouvelle_valeur,
+                          'auteur': h.auteur.identifiant if h.auteur else ''} for h in historique[:300]])
 
 
 class DonneesView(APIView):
@@ -210,7 +262,7 @@ class DonneesView(APIView):
         # Lecture : aussi pour remplir la liste « Agence » de Livraison SharePoint
         verifier(request.user, ONGLET, 'voir')
         from autorisations.droits import peut
-        if not (peut(request.user, MODULES['donnees'], 'voir') or peut(request.user, MODULES['sharepoint'], 'voir')):
+        if not (peut(request.user, MODULES['donnees'], 'voir') or peut_un_sharepoint(request.user)):
             verifier(request.user, MODULES['donnees'], 'voir')
         categorie = request.query_params.get('categorie', 'AGENCE')
         return Response([{'id': x.id, 'categorie': x.categorie, 'valeur': x.valeur, 'ordre': x.ordre}
@@ -266,7 +318,7 @@ class ParametresTableauLivraisonView(APIView):
     def get(self, request):
         from autorisations.droits import peut
         verifier(request.user, ONGLET, 'voir')
-        if not (peut(request.user, MODULES['donnees'], 'voir') or peut(request.user, MODULES['sharepoint'], 'voir')):
+        if not (peut(request.user, MODULES['donnees'], 'voir') or peut_un_sharepoint(request.user)):
             verifier(request.user, MODULES['donnees'], 'voir')
         return Response(parametres_dict())
 

@@ -72,7 +72,10 @@ export const NAVIGATION: EntreeMenu[] = [
     enfants: [
       { libelle: 'Type de paiement', icone: 'credit-card', route: '/tableau-livraison/type-de-paiement', module: 'tableau_livraison_paiement' },
       { libelle: 'Livraison', icone: 'box-arrow-right', route: '/tableau-livraison/livraison', module: 'tableau_livraison_livraison' },
-      { libelle: 'Livraison Sharepoint', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint', module: 'tableau_livraison_sharepoint' },
+      { libelle: 'Livraison SharePoint CARTO', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint-carto', module: 'tableau_livraison_sharepoint_carto' },
+      { libelle: 'Livraison SharePoint DG', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint-dg', module: 'tableau_livraison_sharepoint_dg' },
+      { libelle: 'Livraison SharePoint GC', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint-gc', module: 'tableau_livraison_sharepoint_gc' },
+      { libelle: 'Livraison SharePoint RH', icone: 'cloud-upload', route: '/tableau-livraison/livraison-sharepoint-rh', module: 'tableau_livraison_sharepoint_rh' },
       { libelle: 'Données', icone: 'list-ul', route: '/tableau-livraison/donnees', module: 'tableau_livraison_donnees' },
     ],
   },

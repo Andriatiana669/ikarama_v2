@@ -494,7 +494,7 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
         User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
         moi = Employe.objects.get(code_barre='PR00001')
         self.assertEqual(self.client.get('/api/marches/tableau-livraison/types-paiement/').status_code, 403)   # superadmin sans rôle
-        prestation = Prestation.objects.create(nom='Saisie', unite='fiches')
+        prestation = Prestation.objects.create(nom='Saisie', unite='fiches', tableau_sharepoint='CARTO')
         affaire = Affaire.objects.create(nom='Recensement', num_affaire='AF-01')
         affaire.responsables.add(moi)
         AffairePrestation.objects.create(affaire=affaire, prestation=prestation)
@@ -507,22 +507,25 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
         LigneFeuille.objects.update(statut=Statut.objects.create(nom='Livré', active_note_rendement=True))
         role = Role.objects.create(nom='Tableau Livraison')
         for module, action in (('tableau_livraison', 'voir'), ('tableau_livraison_paiement', 'voir'),
-                               ('tableau_livraison_paiement', 'modifier'), ('tableau_livraison_sharepoint', 'voir')):
+                               ('tableau_livraison_paiement', 'modifier'), ('tableau_livraison_sharepoint_carto', 'voir'),
+                               ('tableau_livraison_sharepoint_dg', 'voir')):
             DroitRole.objects.create(role=role, module=module, action=action, perimetre='TOUS')
         AttributionRole.objects.create(role=role, critere='MATRICULE', employe=moi)
         self.assertEqual(self.client.patch(f'/api/marches/tableau-livraison/types-paiement/{prestation.id}/', {'type_paiement': 'HORAIRE'},
                                            format='json').data['type_paiement_libelle'], 'Horaire')
         self.assertEqual(self.client.get('/api/marches/tableau-livraison/types-paiement/').data[0]['type_paiement'], 'HORAIRE')
-        ligne = self.client.get('/api/marches/tableau-livraison/sharepoint/').data[0]
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/sharepoint-dg/').data, [])            # prestation rangée dans CARTO
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/sharepoint-gc/').status_code, 403)   # pas ce tableau
+        ligne = self.client.get('/api/marches/tableau-livraison/sharepoint-carto/').data[0]
         self.assertEqual((ligne['projet'], ligne['quantite'], ligne['responsable'], ligne['num_affaire']), ('Commune 1', 600.0, '', 'AF-01'))
         self.assertEqual([r['identifiant'] for r in ligne['responsables']], ['PR00001_Jean'])     # choix proposés
         self.assertEqual(self.client.get('/api/marches/tableau-livraison/livraison/').status_code, 403)   # pas ce sous-onglet
         # Livraison SharePoint : saisies, rendement et différence
-        for module, action in (('tableau_livraison_sharepoint', 'modifier'), ('tableau_livraison_donnees', 'voir'), ('tableau_livraison_donnees', 'modifier')):
+        for module, action in (('tableau_livraison_sharepoint_carto', 'modifier'), ('tableau_livraison_donnees', 'voir'), ('tableau_livraison_donnees', 'modifier')):
             DroitRole.objects.create(role=role, module=module, action=action, perimetre='TOUS')
         agence = self.client.post('/api/marches/tableau-livraison/donnees/', {'valeur': 'Antananarivo'}, format='json').data
         autre = Employe.objects.create(code_barre='PR9', nom='Autre', prenom='Autre')
-        url = f'/api/marches/tableau-livraison/sharepoint/{projet.id}/'
+        url = f'/api/marches/tableau-livraison/sharepoint-carto/{projet.id}/'
         self.assertEqual(self.client.patch(url, {'responsable': autre.id}, format='json').status_code, 400)   # pas responsable de l'affaire
         self.assertEqual(self.client.patch(url, {'semaine': 53}, format='json').status_code, 400)
         # Les deux dates viennent du projet (Marché) : la Différence se met à jour toute seule
@@ -531,6 +534,18 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
                                         'commentaires': 'RAS'}, format='json').data
         self.assertEqual((ligne['agence'], ligne['responsable'], ligne['factures_libelle'], ligne['semaine_libelle'], ligne['difference']),
                          ('Antananarivo', 'PR00001_Jean', 'Décembre 2026', 'S51', 2))     # 02/01/2027 − 31/12/2026
+        # Historique du tableau : chaque changement, avec l'ancienne et la nouvelle valeur
+        historique = self.client.get('/api/marches/tableau-livraison/sharepoint-carto/historique/').data
+        self.assertEqual({h['libelle']: h['nouvelle_valeur'] for h in historique},
+                         {'Agence': 'Antananarivo', 'Responsable': 'PR00001_Jean', 'Factures': 'Décembre 2026', 'Commentaires': 'RAS', 'Semaine': 'S51'})
+        # Type de paiement : changer le tableau d'une prestation la déplace
+        self.client.patch(f'/api/marches/tableau-livraison/types-paiement/{prestation.id}/', {'tableau_sharepoint': 'DG'}, format='json')
+        self.assertEqual(len(self.client.get('/api/marches/tableau-livraison/sharepoint-dg/').data), 1)
+        self.assertEqual(self.client.get('/api/marches/tableau-livraison/sharepoint-carto/').data, [])
+        # Livraison : État et Total encours = « Livré »
+        DroitRole.objects.create(role=role, module='tableau_livraison_livraison', action='voir', perimetre='TOUS')
+        livraison = self.client.get('/api/marches/tableau-livraison/livraison/').data[0]
+        self.assertEqual((livraison['etat'], livraison['total_encours'], livraison['pu'], livraison['facturable']), ('Livré', 'Livré', None, None))
         # Couleurs réglables (Données)
         reglage = self.client.put('/api/marches/tableau-livraison/parametres/', {'couleur_positive': '#ff0000', 'couleurs_factures': ['#111111', '#222222']},
                                   format='json').data

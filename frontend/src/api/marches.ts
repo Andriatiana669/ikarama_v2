@@ -98,7 +98,11 @@ export const livrablesApi = {
 }
 
 // Tableau Livraison (modules stricts) : Type de paiement, Livraison SharePoint, Livraison
-export type TableauLivraison = 'types-paiement' | 'sharepoint' | 'livraison'
+/** Les quatre tableaux Livraison SharePoint */
+export type CodeSharepoint = 'carto' | 'dg' | 'gc' | 'rh'
+export type TableauLivraison = 'types-paiement' | 'livraison' | `sharepoint-${CodeSharepoint}`
+export interface HistoriqueSharepoint { date: string; projet: string; projet_id: number; affaire: string; libelle: string
+  ancienne_valeur: string; nouvelle_valeur: string; auteur: string }
 export interface DonneeTableau { id: number; categorie: string; valeur: string; ordre: number }
 export interface ParametresTableauLivraison { couleur_positive: string; couleur_negative: string; couleur_zero: string; couleurs_factures: string[] }
 export const tableauLivraisonApi = {
@@ -112,8 +116,14 @@ export const tableauLivraisonApi = {
   modifierTypePaiement: async (prestation: Identifiant, type_paiement: string) =>
     (await apiClient.patch(`/marches/tableau-livraison/types-paiement/${prestation}/`, { type_paiement })).data,
   /** Livraison SharePoint : saisie d'une ligne (renvoie la ligne recalculée) */
-  modifierSharepoint: async (projet: Identifiant, donnees: Record<string, unknown>): Promise<Record<string, unknown>> =>
-    (await apiClient.patch(`/marches/tableau-livraison/sharepoint/${projet}/`, donnees)).data,
+  modifierSharepoint: async (tableau: TableauLivraison, projet: Identifiant, donnees: Record<string, unknown>): Promise<Record<string, unknown>> =>
+    (await apiClient.patch(`/marches/tableau-livraison/${tableau}/${projet}/`, donnees)).data,
+  /** Historique d'un tableau Livraison SharePoint (une ligne si projet est donné) */
+  historique: async (tableau: TableauLivraison, projet?: Identifiant): Promise<HistoriqueSharepoint[]> =>
+    (await apiClient.get(`/marches/tableau-livraison/${tableau}/historique/`, { params: { projet } })).data,
+  /** Type de paiement : type et / ou tableau SharePoint d'une prestation */
+  modifierPrestation: async (prestation: Identifiant, donnees: { type_paiement?: string; tableau_sharepoint?: string }) =>
+    (await apiClient.patch(`/marches/tableau-livraison/types-paiement/${prestation}/`, donnees)).data,
   /** Couleurs de la Différence et des groupes « Factures » (Tableau Livraison > Données) */
   parametres: async (): Promise<ParametresTableauLivraison> => (await apiClient.get('/marches/tableau-livraison/parametres/')).data,
   enregistrerParametres: async (d: Partial<ParametresTableauLivraison>): Promise<ParametresTableauLivraison> =>
