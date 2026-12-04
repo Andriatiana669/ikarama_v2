@@ -103,6 +103,10 @@ const champs: ChampFormulaire[] = [
       {
         cle: 'temps_projet', libelle: 'Ajouter au temps du projet (sans compter deux fois ce qui est déjà dans les feuilles)',
         type: 'case' as const, pleineLargeur: true,
+      },
+      {
+        cle: 'sans_description', libelle: 'Sans description au pointage (le pointage est rattaché directement au projet / à la commune)',
+        type: 'case' as const, pleineLargeur: true,
       }]
     : []),
   ...(props.rolesUniques ?? []).map((r) => ({ cle: r.cle, libelle: r.libelle, type: 'case' as const, pleineLargeur: true })),
@@ -164,6 +168,9 @@ const auth = useAuthStore()
       </span>
       <span v-if="ligne.temps_projet" class="badge aide-type" title="Son temps s'ajoute au Temps du Projet / Commune">
         <i class="bi bi-plus-circle" aria-hidden="true" /> Temps du projet
+      </span>
+      <span v-if="ligne.sans_description" class="badge aide-type" title="Pas de description à choisir au pointage">
+        <i class="bi bi-dash-circle" aria-hidden="true" /> Sans description
       </span>
     </template>
     <template v-for="r in rolesUniques ?? []" :key="r.cle" #[`cellule-${r.cle}`]="{ ligne }">

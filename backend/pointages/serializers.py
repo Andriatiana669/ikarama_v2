@@ -22,7 +22,7 @@ class TacheResumeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Tache
-        fields = ['id', 'nom', 'type', 'type_libelle', 'plusieurs_descriptions', 'temps_projet']
+        fields = ['id', 'nom', 'type', 'type_libelle', 'plusieurs_descriptions', 'temps_projet', 'sans_description']
 
 
 from gsheets.services import nombre_texte  # noqa: E402  (réexporté)
@@ -40,8 +40,10 @@ class PointageSerializer(serializers.ModelSerializer):
     projet = serializers.PrimaryKeyRelatedField(queryset=Projet.objects.select_related('affaire'), required=False, allow_null=True)
     parts = serializers.SerializerMethodField()
     marche = serializers.SerializerMethodField()
-    # Export Excel : la date au format JJ/MM/AA
+    # Export Excel : la date au format JJ/MM/AA, et les temps en heures (minutes ÷ 60)
     date_courte = serializers.SerializerMethodField()
+    heures_normales = serializers.SerializerMethodField()
+    heures_hs = serializers.SerializerMethodField()
     # {"<id description>": "6500"} : nouvelles quantités (Pointages > Quantité des descriptions), facultatif
     quantites = serializers.DictField(child=serializers.CharField(allow_blank=True), write_only=True, required=False)
     # Affaires Report DT : {"<id description>": "12.5"} quantités linéaires (la Quantité en est calculée)
@@ -50,7 +52,7 @@ class PointageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Pointage
         fields = ['id', 'employe', 'employe_details', 'date', 'heure_debut', 'heure_fin', 'pause', 'tache', 'tache_details',
-                  'date_courte', 'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
+                  'date_courte', 'heures_normales', 'heures_hs', 'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
         read_only_fields = ['employe', 'minutes_normales', 'minutes_hs']
 
     def _parts(self, obj):
@@ -63,6 +65,12 @@ class PointageSerializer(serializers.ModelSerializer):
             'minutes': p.minutes_normales + p.minutes_hs,
             'feuille': p.ligne.feuille.nom if p.ligne else None, 'numero_ligne': p.ligne.numero if p.ligne else None,
         } for p in self._parts(obj)]
+
+    def get_heures_normales(self, obj):
+        return round((obj.minutes_normales or 0) / 60, 2)
+
+    def get_heures_hs(self, obj):
+        return round((obj.minutes_hs or 0) / 60, 2)
 
     def get_date_courte(self, obj):
         return obj.date.strftime('%d/%m/%y') if obj.date else ''
@@ -85,7 +93,7 @@ class PointageSerializer(serializers.ModelSerializer):
                 'affaire_id': projet.affaire_id, 'prestation_id': projet.prestation_id, 'projet_id': projet.id, 'description_ids': [],
                 'num_affaire': projet.affaire.num_affaire, 'nom_affaire': projet.affaire.nom, 'prestation': projet.prestation.nom,
                 'projet': projet.nom, 'description': '', 'quantite': None, 'unite': projet.prestation.unite,
-                'verrouille': projet.pk in self._verrouilles(), 'temps_projet': True,
+                'verrouille': projet.pk in self._verrouilles(), 'sans_description': True,
             }
         projet = parts[0].description.projet
         quantites = [p.description.quantite for p in parts]
@@ -115,8 +123,9 @@ class PointageSerializer(serializers.ModelSerializer):
         moi = self._moi()
         if moi is None:
             raise serializers.ValidationError('Votre compte n’est relié à aucune fiche employé.')
-        if tache is not None and tache.temps_projet:
-            # Tâche « Temps du projet » : un projet / une commune, aucune description (le temps compte pour le projet)
+        if tache is not None and tache.sans_description:
+            # Tâche « Sans description au pointage » : un projet / une commune, aucune description
+            # (son temps ne s'ajoute au projet que si la tâche a aussi « Temps du projet »)
             projet = donnees.get('projet') if 'projet' in donnees else getattr(instance, 'projet', None)
             if projet is None and donnees.get('descriptions'):
                 projet = donnees['descriptions'][0].projet   # anciens écrans / imports : projet de la description, ignorée ensuite

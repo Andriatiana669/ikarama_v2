@@ -36,7 +36,9 @@ Les colonnes **Temps** et **Statut** sont calculées en direct depuis les feuill
 
 Les catalogues se gèrent en bas de page :
 
-- **Tâches** : leur type (Production, Contrôle, Reprise, Autre) décide de la colonne de la feuille qui reçoit le temps ; « Plusieurs descriptions » et « Ajouter au temps du projet » se règlent ici.
+- **Tâches** : deux cases indépendantes : **Temps du projet** (le temps s'ajoute au temps du projet / de la commune) et
+  **Sans description au pointage** (pas de description à choisir ; le pointage est rattaché au projet / à la commune).
+  Autres réglages : leur type (Production, Contrôle, Reprise, Autre) décide de la colonne de la feuille qui reçoit le temps ; « Plusieurs descriptions » et « Ajouter au temps du projet » se règlent ici.
 - **Statuts** : couleur et rôles (par défaut, prioritaire au pointage, active la note de rendement, avancement 100 %, en train de faire),
   et l'option **Ignorer la description sans quantité** (plusieurs statuts possibles) : les descriptions à ces statuts ne
   sont pas signalées dans les Contrôles de cohérence.
@@ -121,6 +123,11 @@ de qualité **pondérées par le temps passé** sur chaque affaire (Production, 
 sans note compte pour 0). Filtres Affaires, Prestations, Projets / Communes et Liste des employés à gauche ; tableau
 comme celui des feuilles (filtres par classe de note, colonnes, recherche, pagination, export) ; l'œil détaille le calcul. Par défaut,
 chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendement > Notes »).
+
+## Exports
+
+Les exports Excel écrivent les colonnes numériques en **nombres** (feuilles : Quantité, Temps Estimatif, Temps de prod,
+Rendement objectif / j, Rendement prod, Temps de contrôle, Note de qualité ; pointages : temps en heures).
 
 ## Le Rendement
 

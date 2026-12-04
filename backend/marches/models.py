@@ -95,6 +95,8 @@ class Tache(Ordonnable, Horodatage):
     # Son temps s'ajoute au Temps du Projet / Commune (et donc de la prestation et de l'affaire),
     # sans jamais compter deux fois ce qui est déjà dans les temps des feuilles (voir marches/suivi.py)
     temps_projet = models.BooleanField('ajouter au temps du projet', default=False)
+    # Pointage sans description : rattaché directement au projet / à la commune (indépendant de « temps du projet »)
+    sans_description = models.BooleanField('sans description au pointage', default=False)
 
     class Meta:
         ordering = ['ordre', 'id']

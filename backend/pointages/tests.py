@@ -958,7 +958,7 @@ class TempsProjetSansDescriptionTests(DonneesFeuilleMixin, AuthentifieMixin, Tes
     def test_pointage_temps_projet(self):
         from marches.suivi import heures_ajoutees_au_projet
         self.creer()
-        reunion = Tache.objects.create(nom='Réunion', type='AUTRE', temps_projet=True)
+        reunion = Tache.objects.create(nom='Réunion', type='AUTRE', temps_projet=True, sans_description=True)
         lundi = date.today() - timedelta(days=date.today().weekday() + 7)
         donnees = {'date': lundi.isoformat(), 'heure_debut': '08:00', 'heure_fin': '10:00', 'tache': reunion.id}
         self.assertEqual(self.client.post('/api/pointages/', donnees, format='json').status_code, 400)   # projet obligatoire
@@ -987,7 +987,34 @@ class ExportDateTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         jour = date.today() - timedelta(days=date.today().weekday() + 7)
         self.client.post('/api/pointages/', {'date': jour.isoformat(), 'heure_debut': '08:00', 'heure_fin': '09:00',
                                              'descriptions': [self.d1.id], 'tache': tache.id}, format='json')
-        colonnes = json.dumps([{'cle': 'date_courte', 'libelle': 'Date'}, {'cle': 'heure_debut', 'libelle': 'H_Début'}])
+        colonnes = json.dumps([{'cle': 'date_courte', 'libelle': 'Date'}, {'cle': 'heure_debut', 'libelle': 'H_Début'},
+                               {'cle': 'heures_normales', 'libelle': 'H_Durée', 'nombre': True}])
         reponse = self.client.get('/api/pointages/exporter/', {'colonnes': colonnes, 'debut': jour.isoformat(), 'fin': jour.isoformat()})
         feuille = load_workbook(io.BytesIO(reponse.content)).active
         self.assertEqual((feuille['A1'].value, feuille['A2'].value), ('Date', jour.strftime('%d/%m/%y')))
+        self.assertEqual(feuille['C2'].value, 1)                                  # 1 h (60 min ÷ 60), en nombre
+        self.assertIsInstance(feuille['C2'].value, (int, float))
+
+
+
+class SansDescriptionTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    """« Sans description au pointage » ne dépend plus de « Temps du projet »."""
+
+    def test_independance(self):
+        from marches.suivi import heures_ajoutees_au_projet
+        self.creer()
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        donnees = {'date': lundi.isoformat(), 'heure_debut': '08:00', 'heure_fin': '10:00', 'projet': self.projet.id}
+        # Sans description, sans temps du projet : rattaché au projet, mais pas ajouté à son temps
+        formation = Tache.objects.create(nom='Formation', type='AUTRE', sans_description=True)
+        reponse = self.client.post('/api/pointages/', {**donnees, 'tache': formation.id}, format='json')
+        self.assertEqual((reponse.status_code, reponse.data['parts'], reponse.data['marche']['projet']), (201, [], self.projet.nom))
+        self.assertNotIn(self.projet.id, heures_ajoutees_au_projet('projet', [self.projet.id]))
+        # Temps du projet, mais avec description : la description reste obligatoire
+        suivi = Tache.objects.create(nom='Suivi', type='AUTRE', temps_projet=True)
+        reponse = self.client.post('/api/pointages/', {**donnees, 'heure_debut': '10:00', 'heure_fin': '11:00', 'tache': suivi.id}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+        reponse = self.client.post('/api/pointages/', {**donnees, 'heure_debut': '10:00', 'heure_fin': '11:00', 'tache': suivi.id,
+                                                       'descriptions': [self.d1.id]}, format='json')
+        self.assertEqual((reponse.status_code, len(reponse.data['parts'])), (201, 1))
+        self.assertEqual(heures_ajoutees_au_projet('projet', [self.projet.id])[self.projet.id], 1)

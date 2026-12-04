@@ -142,8 +142,8 @@ const descriptionChoisie = computed(() =>
   choisies.value.length === 1 ? descriptions.value.find((d) => d.id === choisies.value[0]) ?? null : null,
 )
 const tacheChoisie = computed(() => props.taches.find((t) => t.id === tache.value) ?? null)
-/** Tâche « Temps du projet » : aucune description, le pointage est rattaché au projet / à la commune */
-const tempsProjet = computed(() => !!tacheChoisie.value?.temps_projet)
+/** Tâche « Sans description au pointage » : aucune description, le pointage est rattaché au projet / à la commune */
+const tempsProjet = computed(() => !!tacheChoisie.value?.sans_description)   // « Sans description au pointage »
 
 const seul = <T extends { id: Identifiant }>(liste: T[]) => (liste.length === 1 ? liste[0]!.id : null)
 watch(affaire, async (id) => {
@@ -375,15 +375,17 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
         :aide="multiple ? 'Cette tâche permet de cocher plusieurs descriptions du projet : le temps est partagé au prorata des quantités.' : undefined">
         <select :id="id" v-model="tache" class="saisie">
           <option :value="null" disabled>Choisir une tâche</option>
-          <option v-for="t in taches" :key="t.id" :value="t.id">{{ t.nom }} ({{ t.type_libelle }}){{ t.temps_projet ? ' – temps du projet' : t.plusieurs_descriptions ? ' – plusieurs descriptions' : '' }}</option>
+          <option v-for="t in taches" :key="t.id" :value="t.id">{{ t.nom }} ({{ t.type_libelle }}){{ t.sans_description ? ' – sans description' : t.plusieurs_descriptions ? ' – plusieurs descriptions' : '' }}</option>
         </select>
       </UiChamp>
 
-      <!-- Tâche « Temps du projet » : pas de description, le temps compte pour le projet / la commune -->
+      <!-- Tâche « Sans description au pointage » : pas de description, le pointage est rattaché au projet / à la commune -->
       <p v-if="tempsProjet" class="alerte alerte-info texte-petit temps-projet" role="note">
         <i class="bi bi-clock-history" aria-hidden="true" />
-        <span>Tâche « Temps du projet » : <strong>pas de description à choisir</strong>. Le temps est compté pour
+        <span v-if="tacheChoisie?.temps_projet">Tâche sans description : <strong>pas de description à choisir</strong>. Le temps est compté pour
           {{ projetChoisi ? `« ${projetChoisi.nom} »` : 'le projet / la commune' }}, sa prestation et son affaire (pas dans une ligne de feuille).</span>
+        <span v-else>Tâche sans description : <strong>pas de description à choisir</strong>. Le pointage est rattaché à
+          {{ projetChoisi ? `« ${projetChoisi.nom} »` : 'le projet / la commune' }}, sans s’ajouter au temps du projet.</span>
       </p>
       <template v-else>
       <UiChamp v-if="!multiple" v-slot="{ id }" libelle="Description" requis :erreur="premier('descriptions')"

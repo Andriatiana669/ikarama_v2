@@ -107,7 +107,7 @@ async function exporter() {
   try {
     const colonnesExport = affichage.visibles.value
       .filter((c) => c.cleExport !== false)
-      .map((c) => ({ cle: (c.cleExport as string) || c.cle, libelle: c.libelle }))
+      .map((c) => ({ cle: (c.cleExport as string) || c.cle, libelle: c.libelle, ...(c.nombre ? { nombre: true } : {}) }))
     await props.source.exporter(
       { ...liste.filtres, search: liste.recherche.value, ordering: liste.tri.value },
       colonnesExport,

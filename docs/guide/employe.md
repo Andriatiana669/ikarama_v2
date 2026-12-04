@@ -24,7 +24,8 @@ Un projet / une commune **livré** est verrouillé : il apparaît grisé (« Liv
 ses pointages affichent un cadenas « Livré » à la place des boutons. Dans les feuilles, ses lignes portent un cadenas
 et ne se modifient plus. Pour une correction, demandez un déblocage (Paramètres > Livrable).
 
-L'**export** (Mon temps comme Suivi) commence par la **Date** au format JJ/MM/AA.
+L'**export** (Mon temps comme Suivi) commence par la **Date** au format JJ/MM/AA ; les temps (H_Durée, HS) y sont en
+**heures**, écrits en nombres.
 
 Sur chaque ligne de pointage : le **crayon** (modifier), la **copie** (**Dupliquer** : un nouveau pointage prérempli,
 même date et mêmes heures, à changer avant d'enregistrer) et la **poubelle** (supprimer). (Pointages > Mon temps)
@@ -37,8 +38,8 @@ même date et mêmes heures, à changer avant d'enregistrer) et la **poubelle** 
    est modifiable : elle est enregistrée avec le pointage et inscrite dans l'historique de la feuille. Pour une affaire
    **Report DT**, on saisit la **Quantité linéaire (ML)** et la Quantité calculée s'affiche à côté.
    Avec une tâche à plusieurs descriptions, **Tout cocher** / **Tout décocher** évitent de cocher une à une.
-   Avec une tâche **« Temps du projet »**, il n'y a **pas de description** à choisir : le temps compte pour le projet /
-   la commune, sa prestation et son affaire (pas dans une ligne de feuille).
+   Avec une tâche **« Sans description »**, il n'y a **pas de description** à choisir : le pointage est rattaché au
+   projet / à la commune (son temps ne s'ajoute au projet que si la tâche a aussi « Temps du projet »).
 2. La date et les heures sont proposées automatiquement : le premier créneau libre de la journée (07:30–16:30). Vous pouvez les changer, ou cliquer sur un créneau libre affiché sous les heures.
 3. Cochez **Pause (−1 h)** sur un seul pointage par jour ouvrable (voir plus bas).
 4. Choisissez l'**Affaire** : celles où vous êtes déjà placé dans une feuille apparaissent en premier.

@@ -693,3 +693,19 @@ class StatutControleTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         ligne.refresh_from_db()
         self.assertIsNone(ligne.statut_id)                                  # le Statut de la ligne ne change pas
         self.assertTrue(HistoriqueLigne.objects.filter(ligne=ligne, libelle='Statut de contrôle', nouvelle_valeur='Contrôlé').exists())
+
+
+
+class ExportNombresTests(TestCase):
+    def test_colonnes_nombre(self):
+        """Une colonne marquée « nombre » est écrite en nombres Excel ; les autres restent du texte."""
+        import io
+
+        from openpyxl import load_workbook
+
+        from ikarama.vues import reponse_excel
+        lignes = [{'quantite': '6000.00', 'note': '4,5', 'temps': '1 234,50', 'vide': '—', 'num': '00123'}]
+        colonnes = [{'cle': 'quantite', 'nombre': True}, {'cle': 'note', 'nombre': True}, {'cle': 'temps', 'nombre': True},
+                    {'cle': 'vide', 'nombre': True}, {'cle': 'num'}]
+        feuille = load_workbook(io.BytesIO(reponse_excel('Essai', colonnes, lignes).content)).active
+        self.assertEqual([feuille.cell(row=2, column=i).value for i in range(1, 6)], [6000.0, 4.5, 1234.5, None, '00123'])

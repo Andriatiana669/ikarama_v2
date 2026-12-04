@@ -124,8 +124,27 @@ def _valeur_cellule(donnees, cle):
     return '' if valeur is None else valeur
 
 
+def en_nombre(valeur):
+    """Une valeur numérique (« 1.50 », « 1 234,5 », Decimal…) devient un nombre Excel ; le reste est laissé tel quel."""
+    from decimal import Decimal
+    if valeur is None or isinstance(valeur, bool):
+        return valeur
+    if isinstance(valeur, (int, float)):
+        return valeur
+    if isinstance(valeur, Decimal):
+        return float(valeur)
+    texte = str(valeur).strip().replace('\u202f', '').replace('\xa0', '').replace(' ', '')
+    if texte in ('', '—', '-'):
+        return None   # cellule vide plutôt qu'un texte
+    if re.fullmatch(r'-?\d+([.,]\d+)?', texte):
+        nombre = float(texte.replace(',', '.'))
+        return int(nombre) if nombre.is_integer() and '.' not in texte and ',' not in texte else nombre
+    return valeur
+
+
 def reponse_excel(nom, colonnes, lignes):
-    """Fichier Excel (titres marine, largeurs ajustées) : colonnes = [{cle, libelle}], lignes = dictionnaires."""
+    """Fichier Excel (titres marine, largeurs ajustées) : colonnes = [{cle, libelle, nombre?}], lignes = dictionnaires.
+    Une colonne marquée « nombre » est écrite en nombres Excel (plus besoin de convertir le texte après l'export)."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -139,7 +158,8 @@ def reponse_excel(nom, colonnes, lignes):
         cellule.font = Font(bold=True, color='FFFFFF')
         cellule.fill = PatternFill('solid', fgColor='18355D')
     for ligne in lignes:
-        feuille.append([_valeur_cellule(ligne, c.get('cle', '')) for c in colonnes])
+        feuille.append([en_nombre(_valeur_cellule(ligne, c.get('cle', ''))) if c.get('nombre') else _valeur_cellule(ligne, c.get('cle', ''))
+                        for c in colonnes])
     for index, colonne in enumerate(colonnes, start=1):
         largeur = max([len(str(colonne.get('libelle', '')))] +
                       [len(str(feuille.cell(row=r, column=index).value or '')) for r in range(2, min(feuille.max_row, 200) + 1)])

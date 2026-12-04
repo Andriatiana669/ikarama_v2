@@ -242,6 +242,8 @@ export interface ElementCatalogue {
   plusieurs_descriptions?: boolean
   /** Tâches : son temps s'ajoute au Temps du Projet / Commune */
   temps_projet?: boolean
+  /** Tâches : pas de description au pointage (rattaché directement au projet / à la commune) */
+  sans_description?: boolean
   cree_par_details: EmployeResume | null
   cree_le: string
 }
@@ -456,8 +458,10 @@ export interface TacheResume {
   type: TypeTache
   type_libelle: string
   plusieurs_descriptions: boolean
-  /** « Temps du projet » : le temps compte pour le projet / la commune, sans description */
+  /** « Temps du projet » : le temps s'ajoute au Temps du Projet / Commune */
   temps_projet?: boolean
+  /** Pas de description au pointage : rattaché directement au projet / à la commune */
+  sans_description?: boolean
 }
 
 /** Colonnes reprises du Marché pour un pointage (+ la feuille, s'il y en a une) */
@@ -582,6 +586,8 @@ export interface Colonne {
   triable?: boolean
   /** Donnée à exporter si elle diffère de `cle` (ex. 'responsables_details') ; false = jamais exportée */
   cleExport?: string | false
+  /** Export Excel : écrire la colonne en nombres (et non en texte) */
+  nombre?: boolean
   /** Colonne masquée tant que l'utilisateur ne l'affiche pas (bouton « Colonnes ») */
   masqueeParDefaut?: boolean
 }

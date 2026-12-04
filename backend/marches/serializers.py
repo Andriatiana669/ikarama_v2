@@ -110,7 +110,7 @@ class TacheSerializer(AuteurMixin, serializers.ModelSerializer):
 
     class Meta:
         model = Tache
-        fields = ['id', 'nom', 'type', 'type_libelle', 'plusieurs_descriptions', 'temps_projet', 'cree_par_details', 'cree_le']
+        fields = ['id', 'nom', 'type', 'type_libelle', 'plusieurs_descriptions', 'temps_projet', 'sans_description', 'cree_par_details', 'cree_le']
 
 
 class StatutSerializer(AuteurMixin, serializers.ModelSerializer):

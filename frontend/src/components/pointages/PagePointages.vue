@@ -92,8 +92,9 @@ const colonnes: Colonne[] = [
   { cle: 'employe', libelle: 'Employé', cleExport: 'employe_details.identifiant' },
   { cle: 'heure_debut', libelle: 'H_Début' },
   { cle: 'heure_fin', libelle: 'H_Fin' },
-  { cle: 'minutes_normales', libelle: 'H_Durée' },
-  { cle: 'minutes_hs', libelle: 'HS' },
+  // Export : en heures (minutes ÷ 60), écrites en nombres
+  { cle: 'minutes_normales', libelle: 'H_Durée', cleExport: 'heures_normales', nombre: true },
+  { cle: 'minutes_hs', libelle: 'HS', cleExport: 'heures_hs', nombre: true },
   { cle: 'pause', libelle: 'Pause' },
   { cle: 'num_affaire', libelle: 'Num affaire', cleExport: 'marche.num_affaire' },
   { cle: 'nom_affaire', libelle: 'Nom affaire', cleExport: 'marche.nom_affaire' },
@@ -101,7 +102,7 @@ const colonnes: Colonne[] = [
   { cle: 'projet', libelle: 'Projet / Commune', cleExport: 'marche.projet' },
   { cle: 'description', libelle: 'Description', cleExport: 'marche.description' },
   { cle: 'tache', libelle: 'Tâche', cleExport: 'tache_details.nom' },
-  { cle: 'quantite', libelle: 'Quantité', cleExport: 'marche.quantite' },
+  { cle: 'quantite', libelle: 'Quantité', cleExport: 'marche.quantite', nombre: true },
   { cle: 'unite', libelle: 'Unité', cleExport: 'marche.unite' },
   { cle: 'commentaire', libelle: 'Commentaire' },
 ]
@@ -138,7 +139,7 @@ async function exporter() {
       { ...parametres(), search: recherche.value },
       // La date (JJ/MM/AA) en première colonne : la liste est groupée par jour, l'export non
       [{ cle: 'date_courte', libelle: 'Date' },
-        ...colonnes.filter((c) => visible(c.cle)).map((c) => ({ cle: (c.cleExport as string) || c.cle, libelle: c.libelle }))],
+        ...colonnes.filter((c) => visible(c.cle)).map((c) => ({ cle: (c.cleExport as string) || c.cle, libelle: c.libelle, ...(c.nombre ? { nombre: true } : {}) }))],
       `${tous ? 'Suivi' : 'Pointages'} ${debut.value} au ${fin.value}`,
     )
   } catch (e) {
