@@ -113,7 +113,7 @@ class DroitRole(models.Model):
     EFFETS = [('AUTORISER', 'Autoriser'), ('REFUSER', 'Refuser')]
     role = models.ForeignKey(Role, on_delete=models.CASCADE, related_name='droits')
     effet = models.CharField(max_length=10, choices=EFFETS, default='AUTORISER')
-    module = models.CharField(max_length=30)
+    module = models.CharField(max_length=60)   # ex. « tableau_livraison_sharepoint_carto » (34 caractères)
     action = models.CharField(max_length=15)
     perimetre = models.CharField('périmètre', max_length=20)
     # Valeur du périmètre selon son type : pôle ou poste (texte), personne, affaire

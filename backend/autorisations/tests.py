@@ -448,3 +448,14 @@ class ModulesStrictsTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertEqual((moi['autorisations']['tableau_livraison'], moi['autorisations']['tableau_livraison_paiement'],
                           moi['autorisations']['tableau_livraison_livraison'], moi['autorisations']['tableau_livraison_sharepoint_carto']),
                          (['voir'], ['voir'], [], []))
+
+
+
+class LongueurDesCodesTests(TestCase):
+    """SQLite ne contrôle pas la longueur des textes : on vérifie que chaque code de module tient dans le champ (PostgreSQL)."""
+
+    def test_codes_de_modules(self):
+        from autorisations.droits import MODULES
+        longueur = DroitRole._meta.get_field('module').max_length
+        trop_longs = [code for code in MODULES if len(code) > longueur]
+        self.assertEqual(trop_longs, [], f'codes de plus de {longueur} caractères')

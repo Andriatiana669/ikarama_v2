@@ -6,7 +6,7 @@ Pour un push sur **`main`**, si tout est vert, Ikarama est **déployé dans la V
 
 | Étape | Où | Contenu |
 |---|---|---|
-| Backend | machines GitHub | `pip install`, `check`, migrations manquantes, tests (SQLite, sans secret) |
+| Backend | machines GitHub | `pip install`, `check`, migrations manquantes, tests sur **PostgreSQL** (base jetable, sans secret) |
 | Frontend | machines GitHub | `npm ci`, vérification des types, compilation |
 | Déploiement (`main`) | **la VM** (runner auto-hébergé) | `deploiement/deployer.sh` |
 

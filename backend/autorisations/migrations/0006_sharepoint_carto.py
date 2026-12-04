@@ -1,6 +1,7 @@
 # Tableau Livraison : « Livraison SharePoint » devient « Livraison SharePoint CARTO » (droits repris) ;
 # DG, GC et RH sont de nouveaux modules stricts.
-from django.db import migrations
+# Le champ « module » passe de 30 à 60 caractères AVANT la reprise : « tableau_livraison_sharepoint_carto » en fait 34.
+from django.db import migrations, models
 
 
 def renommer(apps, schema_editor):
@@ -15,4 +16,7 @@ def revenir(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [('autorisations', '0005_type_de_paiement')]
-    operations = [migrations.RunPython(renommer, revenir)]
+    operations = [
+        migrations.AlterField('droitrole', 'module', models.CharField(max_length=60)),
+        migrations.RunPython(renommer, revenir),
+    ]

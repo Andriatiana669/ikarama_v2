@@ -265,7 +265,12 @@ def _cle_synchro(employe_id):
 
 
 def _executer(employe_id, jeton):
-    close_old_connections()
+    # Dans un fil séparé (cas normal), une connexion propre à ce fil ; jamais dans le fil principal (ex. tests),
+    # où fermer la connexion couperait celle de la requête en cours.
+    import threading
+    fil_separe = threading.current_thread() is not threading.main_thread()
+    if fil_separe:
+        close_old_connections()
     try:
         employe = Employe.objects.filter(pk=employe_id).first()
         if employe:
@@ -279,7 +284,8 @@ def _executer(employe_id, jeton):
         logger.exception("Synchro connexion impossible (employé %s)", employe_id)
         cache.set(_cle_synchro(employe_id), True, DELAI_NOUVEL_ESSAI)
     finally:
-        close_old_connections()
+        if fil_separe:
+            close_old_connections()
 
 
 def declencher_a_la_connexion(request, employe):
