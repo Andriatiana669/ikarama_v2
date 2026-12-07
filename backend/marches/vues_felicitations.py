@@ -26,15 +26,20 @@ def _moi(request):
 
 
 class MesFelicitationsView(APIView):
+    """Mes félicitations pas encore vues ; ?projet=<id> : celle de ce projet, même déjà vue (clic sur la notification)."""
+
     def get(self, request):
         moi = _moi(request)
         if moi is None:
             return Response([])
+        felicitations = Felicitation.objects.filter(employe=moi)
+        projet = str(request.query_params.get('projet') or '')
+        felicitations = felicitations.filter(projet_id=projet) if projet.isdigit() else felicitations.filter(vue_le__isnull=True)
         return Response([{
             'id': f.id, 'projet': f.projet.nom, 'affaire': f.projet.affaire.nom, 'prestation': f.projet.prestation.nom,
             'categorie': f.categorie, 'note': float(f.note) if f.note is not None else None,
             'message_general': f.message_general, 'message_personnel': f.message_personnel, 'date': f.cree_le,
-        } for f in Felicitation.objects.filter(employe=moi, vue_le__isnull=True).select_related('projet__affaire', 'projet__prestation')])
+        } for f in felicitations.select_related('projet__affaire', 'projet__prestation')])
 
 
 class FelicitationVueView(APIView):

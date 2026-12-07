@@ -720,6 +720,7 @@ class FelicitationsEtSuiviTests(AuthentifieMixin, TestCase):
         self.assertEqual(len(mes), 1)
         self.client.post(f"/api/marches/felicitations/{mes[0]['id']}/vue/")
         self.assertEqual(self.client.get('/api/marches/felicitations/').data, [])
+        self.assertEqual(len(self.client.get('/api/marches/felicitations/', {'projet': projet.id}).data), 1)   # rouverte depuis la notification
         # Pointage : projet livré masqué si l'interrupteur est coupé
         arbre = lambda: [p['nom'] for pr in self.client.get('/api/pointages/arborescence/', {'affaire': affaire.id}).data['prestations'] for p in pr['projets']]
         self.assertEqual(arbre(), ['Commune 1'])

@@ -159,7 +159,8 @@ Quand un projet / une commune devient **livré**, chaque personne qui a des donn
 Employé reprise de ses lignes, et toute personne qui a pointé dessus) reçoit une notification et, à sa visite suivante,
 une fenêtre avec **confettis** : un message pour tout le monde, puis un message personnel selon sa **note de rendement
 moyenne** sur le projet (bon, moyen, faible). Les messages et les seuils se règlent dans **Paramètres > Messages de
-livraison** ; un message est tiré au hasard dans la catégorie.
+livraison** ; un message est tiré au hasard dans la catégorie. Un clic sur la notification « 🎉 … est livré ! » rouvre
+la fenêtre à tout moment.
 
 ## Le Rendement : permanents et renforts
 

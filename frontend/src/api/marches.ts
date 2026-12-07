@@ -179,7 +179,8 @@ export interface Felicitation { id: number; projet: string; affaire: string; pre
   message_general: string; message_personnel: string; date: string }
 export interface MessageLivraison { id: number; categorie: 'GENERAL' | 'BON' | 'MOYEN' | 'FAIBLE'; texte: string; actif: boolean }
 export const felicitationsApi = {
-  miennes: async (): Promise<Felicitation[]> => (await apiClient.get('/marches/felicitations/')).data,
+  miennes: async (projet?: number | string): Promise<Felicitation[]> =>
+    (await apiClient.get('/marches/felicitations/', { params: projet ? { projet } : {} })).data,
   vue: async (id: number) => {
     await apiClient.post(`/marches/felicitations/${id}/vue/`)
   },

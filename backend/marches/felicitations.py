@@ -95,7 +95,7 @@ def feliciter(projet):
     if crees:
         from notifications.services import notifier
         notifier([f.employe_id for f in crees], 'affaire', f'🎉 « {projet.nom} » est livré !',
-                 'Merci pour ta contribution : un message t’attend.', lien='/accueil', cle=f'livraison-{projet.pk}')
+                 'Merci pour ta contribution : un message t’attend.', lien=f'/accueil?felicitation={projet.pk}', cle=f'livraison-{projet.pk}')
     return len(crees)
 
 

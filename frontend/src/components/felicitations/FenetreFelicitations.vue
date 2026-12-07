@@ -6,7 +6,8 @@
   d'animations.
 -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { felicitationsApi } from '@/api'
 import type { Felicitation } from '@/api/marches'
 import { useTempsReel } from '@/composables/useTempsReel'
@@ -17,9 +18,9 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const TITRES: Record<string, string> = { BON: 'Félicitations !', MOYEN: 'Bien joué !', FAIBLE: 'Merci pour ton engagement !' }
 const ICONES: Record<string, string> = { BON: 'trophy-fill', MOYEN: 'graph-up-arrow', FAIBLE: 'heart-fill' }
 
-async function charger() {
+async function charger(projet?: string) {
   try {
-    const nouvelles = await felicitationsApi.miennes()
+    const nouvelles = await felicitationsApi.miennes(projet)
     const deja = new Set(file.value.map((f) => f.id))
     const ajout = nouvelles.filter((f) => !deja.has(f.id))
     if (!ajout.length) return
@@ -94,13 +95,30 @@ function confettis() {
 }
 
 const tempsReel = useTempsReel()
+const route = useRoute()
+const router = useRouter()
 let desabonner: (() => void) | null = null
+let minuterie = 0
+// Clic sur la notification « … est livré ! » (?felicitation=<projet>) : la fenêtre s'ouvre, même déjà vue
+watch(() => route.query.felicitation, async (projet) => {
+  if (typeof projet !== 'string' || !projet) return
+  await charger(projet)
+  const { felicitation: _, ...reste } = route.query
+  router.replace({ query: reste }).catch(() => undefined)
+}, { immediate: true })
+function auRetour() {
+  if (document.visibilityState === 'visible') charger()
+}
 onMounted(() => {
   charger()
   desabonner = tempsReel.ecouter('notification', () => charger())   // en direct : la notification de livraison arrive
+  minuterie = window.setInterval(() => charger(), 60_000)           // rattrapage si le temps réel ne passe pas
+  document.addEventListener('visibilitychange', auRetour)
 })
 onBeforeUnmount(() => {
   desabonner?.()
+  window.clearInterval(minuterie)
+  document.removeEventListener('visibilitychange', auRetour)
   cancelAnimationFrame(animation)
 })
 </script>

@@ -129,3 +129,16 @@ Ikarama est alors sur **http://<IP_DE_LA_VM>:4002**.
 
 **Revenir en arrière** : faire un `git revert` du commit fautif et le pousser sur `main` (le déploiement repasse) ;
 en cas de problème de base, restaurer la sauvegarde faite juste avant (`pg_restore -c -d <base> <fichier>.dump`).
+
+
+## Mise à jour de la configuration nginx (cache de l'interface)
+
+`deploiement/nginx-ikarama.conf` empêche le navigateur de garder en cache la page de l'application (`index.html`), pour
+que chaque déploiement arrive aussitôt chez tout le monde ; les fichiers compilés (`/assets/`, dont le nom change à
+chaque version) restent en cache longtemps. Le déploiement automatique ne modifie pas nginx : après une modification de
+ce fichier, le recopier une fois sur le serveur :
+
+```bash
+sudo cp /home/user/projets/ikarama_v2/deploiement/nginx-ikarama.conf /etc/nginx/sites-available/ikarama
+sudo nginx -t && sudo systemctl reload nginx
+```
