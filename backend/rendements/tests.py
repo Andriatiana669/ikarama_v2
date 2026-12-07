@@ -49,3 +49,27 @@ class FiltreTypeMembreIntegrationTests(TestCase):
         self.assertEqual(noms('RENFORT'), [renfort.identifiant])
         self.assertEqual(noms('PERMANENT'), [])
         self.assertEqual(noms(''), [renfort.identifiant])
+
+
+class EcartsEvolutionTests(TestCase):
+    def test_cas_reel_zup(self):
+        """Le jour signalé : la courbe 2 (prod + contrôle) passe au-dessus de la courbe 1 (prod), et c'est expliqué."""
+        from datetime import date
+        from decimal import Decimal
+
+        from rendements.analyse import expliquer_ecarts
+        jour = date(2026, 11, 20)
+        D = Decimal
+        # (description, jour) -> (quantité attribuée, minutes) : ZUP 1-2 = description 1, ZUP 3 = description 2
+        a1 = {(1, jour): (D('980.43'), 90), (2, jour): (D('20634.69'), 1060)}
+        a2 = {(1, jour): (D('980.43') + D('62370.33'), 90 + 480), (2, jour): (D('20634.69') + D('27300.97'), 1060 + 420)}
+        somme = lambda a: (sum((q for q, _ in a.values()), D(0)), sum(m for _, m in a.values()))
+        q1, m1 = somme(a1)
+        q2, m2 = somme(a2)
+        courbes = [({'nom': 'Temps prod'}, {jour: q1}, {jour: m1}, a1), ({'nom': 'Prod + contrôle'}, {jour: q2}, {jour: m2}, a2)]
+        ecart = expliquer_ecarts(courbes, [jour], D(8), 'u')['dates'][0]
+        r1, r2 = ecart['courbes'][0]['rendement'], ecart['courbes'][1]['rendement']
+        self.assertAlmostEqual(r1, 9020, delta=5)
+        self.assertAlmostEqual(r2, 26055, delta=5)
+        self.assertTrue(ecart['inversion'])
+        self.assertIn('au prorata de son propre temps', ecart['explication'])

@@ -144,6 +144,14 @@ Rendement objectif / j, Rendement prod, Temps de contrôle, Note de qualité ; p
   affaire, Prestation, Projet / Commune, nombre de **Descriptions**, **Statut**, **Avancement** (moyenne de ses lignes
   de feuille), **Créé par** et **Dernière modification** (la plus récente de ses lignes ; les autres au survol).
 
+## Évolution : comprendre l'écart entre les deux courbes
+
+Chaque courbe répartit la quantité d'une description sur ses jours **au prorata de son propre temps**. Sur toute la
+période, une courbe qui ajoute du temps (ex. production + contrôle) reste en dessous de l'autre ; mais **un jour donné**,
+elle peut passer au-dessus : un jour avec beaucoup de temps de contrôle (rapide) reçoit une grande part de quantité pour
+peu d'heures. Dans le panneau « Écart entre les courbes », ces jours sont signalés (flèche orange) ; **cliquez une date**
+pour voir l'explication, la quantité et les heures de chaque courbe, et le détail par projet / commune.
+
 ## Le Rendement : permanents et renforts
 
 Dans Globale, Évolution, Analyse, Réel vs Objectif et Évaluation Employé, la liste **Type de membre** (Permanent,

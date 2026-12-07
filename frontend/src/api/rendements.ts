@@ -126,10 +126,22 @@ export interface CourbeEvolution {
   /** Rendement / j pour chaque date de « dates » (null : rien pointé ce jour-là avec ces tâches) */
   valeurs: (number | null)[]
 }
+/** Bilan d'une courbe (un jour ou la période) : quantité attribuée, heures, rendement */
+export interface BilanCourbe { quantite: number; heures: number; rendement: number | null }
+/** Pourquoi les deux courbes diffèrent ce jour-là */
+export interface EcartEvolution {
+  date: string
+  courbes: BilanCourbe[]
+  inversion: boolean
+  explication: string
+  seulement_courbe2: { nb: number; quantite: number; heures: number }
+  projets: { projet: string; courbes: BilanCourbe[] }[]
+}
 export interface DonneesEvolution extends DonneesGlobale {
   dates: string[]
   courbes: CourbeEvolution[]
   objectif: number | null
+  ecarts?: { dates: EcartEvolution[]; periode: { courbes: BilanCourbe[] } | null }
 }
 export const evolutionRendementApi = {
   charger: async (f: Record<string, string>): Promise<DonneesEvolution> => (await apiClient.get('/rendements/evolution/', { params: f })).data,

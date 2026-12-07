@@ -613,20 +613,95 @@ def evolution(user, parametres):
             minutes[(p.description_id, p.pointage.date)] += m
             total_description[p.description_id] += m
         q_date, m_date = defaultdict(Decimal), defaultdict(int)
+        attributions = {}                   # (description, date) -> (quantité attribuée, minutes) : pour expliquer les écarts
         for (description_id, jour), m in minutes.items():
-            q_date[jour] += quantite[description_id] * m / total_description[description_id]
+            q = quantite[description_id] * m / total_description[description_id]
+            q_date[jour] += q
             m_date[jour] += m
+            attributions[(description_id, jour)] = (q, m)
             dates_vues.add(jour)
-        courbes.append((courbe, q_date, m_date))
+        courbes.append((courbe, q_date, m_date, attributions))
 
     liste_dates = sorted(dates_vues)
     resultat['dates'] = [d.isoformat() for d in liste_dates]
     resultat['courbes'] = [{
         **courbe, 'valeurs': [rendement(q_date.get(d), m_date.get(d, 0), h) for d in liste_dates],
-    } for courbe, q_date, m_date in courbes]
+    } for courbe, q_date, m_date, _ in courbes]
+    resultat['ecarts'] = expliquer_ecarts(courbes, liste_dates, h, donnees['unite'] or '')
     objectifs = donnees['objectifs']
     resultat['objectif'] = objectifs[0]['objectif'] if len(objectifs) == 1 else None
     return resultat
+
+
+def expliquer_ecarts(courbes, liste_dates, h, unite):
+    """
+    Pour chaque date, pourquoi les deux courbes diffèrent. Chaque courbe répartit la quantité d'une description sur
+    ses jours au prorata de SON temps : un jour avec beaucoup de temps de la courbe 2 seulement (ex. contrôle, rapide)
+    reçoit une grande part de quantité pour peu d'heures, et la courbe 2 peut passer au-dessus de la courbe 1 ce jour-là
+    (sur toute la période, avec les mêmes descriptions, elle reste en dessous).
+    """
+    from marches.models import Description
+    if len(courbes) < 2:
+        return {'dates': [], 'periode': None}
+    (c1, q1d, m1d, a1), (c2, q2d, m2d, a2) = courbes[0], courbes[1]
+    projets = dict(Description.objects.filter(pk__in={d for d, _ in list(a1) + list(a2)})
+                   .values_list('pk', 'projet__nom'))
+    nombre = lambda v, n=2: float(round(Decimal(v), n))
+    fmt = lambda v: f'{float(v):,.2f}'.replace(',', '\u202f').replace('.', ',')
+    def bilan(q, m):
+        return {'quantite': nombre(q), 'heures': nombre(Decimal(m) / 60), 'rendement': rendement(q, m, h)}
+    resultat = []
+    for jour in liste_dates:
+        b1, b2 = bilan(q1d.get(jour, 0), m1d.get(jour, 0)), bilan(q2d.get(jour, 0), m2d.get(jour, 0))
+        par_projet = defaultdict(lambda: {'c1': [Decimal(0), 0], 'c2': [Decimal(0), 0]})
+        seulement2 = {'nb': 0, 'q': Decimal(0), 'm': 0}
+        for (description_id, d), (q, m) in a1.items():
+            if d == jour:
+                x = par_projet[projets.get(description_id, '—')]['c1']
+                x[0] += q
+                x[1] += m
+        for (description_id, d), (q, m) in a2.items():
+            if d == jour:
+                x = par_projet[projets.get(description_id, '—')]['c2']
+                x[0] += q
+                x[1] += m
+                if (description_id, jour) not in a1:
+                    seulement2['nb'] += 1
+                    seulement2['q'] += q
+                    seulement2['m'] += m
+        r1, r2 = b1['rendement'], b2['rendement']
+        inversion = r1 is not None and r2 is not None and r2 > r1
+        heures_plus = b2['heures'] - b1['heures']
+        quantite_plus = b2['quantite'] - b1['quantite']
+        if r1 is None or r2 is None:
+            explication = (f'Une seule courbe ce jour-là : pas de temps « {c1["nom"] if r1 is None else c2["nom"]} » pointé.')
+        elif inversion:
+            explication = (f'« {c2["nom"]} » est au-dessus de « {c1["nom"]} » : elle compte {fmt(heures_plus)} h de plus, mais aussi '
+                           f'{fmt(quantite_plus)} {unite} de plus ce jour-là. Chaque courbe répartit la quantité d’une description sur '
+                           f'ses jours au prorata de son propre temps : un jour avec beaucoup de temps « {c2["nom"]} » seulement '
+                           f'(par exemple du contrôle, plus rapide) reçoit une grande part de quantité pour peu d’heures.')
+            if seulement2['nb']:
+                r_s = rendement(seulement2['q'], seulement2['m'], h)
+                explication += (f' Ce jour-là, {seulement2["nb"]} description(s) n’ont que du temps « {c2["nom"]} » : '
+                                f'{fmt(seulement2["q"])} {unite} attribués pour {fmt(Decimal(seulement2["m"]) / 60)} h'
+                                f'{f" (soit {fmt(r_s)} {unite}/j)" if r_s else ""}.')
+        else:
+            explication = (f'Normal : « {c2["nom"]} » ajoute {fmt(heures_plus)} h pour {fmt(quantite_plus)} {unite} de plus, '
+                           f'ce qui fait baisser son rendement.')
+        resultat.append({
+            'date': jour.isoformat(), 'courbes': [b1, b2], 'inversion': inversion, 'explication': explication,
+            'seulement_courbe2': {'nb': seulement2['nb'], 'quantite': nombre(seulement2['q']), 'heures': nombre(Decimal(seulement2['m']) / 60)},
+            'projets': sorted([{'projet': nom, 'courbes': [{'quantite': nombre(v['c1'][0]), 'heures': nombre(Decimal(v['c1'][1]) / 60),
+                                                            'rendement': rendement(v['c1'][0], v['c1'][1], h)},
+                                                           {'quantite': nombre(v['c2'][0]), 'heures': nombre(Decimal(v['c2'][1]) / 60),
+                                                            'rendement': rendement(v['c2'][0], v['c2'][1], h)}]}
+                               for nom, v in par_projet.items()], key=lambda x: x['projet']),
+        })
+    # Sur toute la période : la courbe 2 reste en dessous si elle porte sur les mêmes descriptions
+    q1, m1 = sum(q1d.values(), Decimal(0)), sum(m1d.values())
+    q2, m2 = sum(q2d.values(), Decimal(0)), sum(m2d.values())
+    periode = {'courbes': [bilan(q1, m1), bilan(q2, m2)]}
+    return {'dates': resultat, 'periode': periode}
 
 
 # ======================================================================

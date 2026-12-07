@@ -7,9 +7,10 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { analyseRendementApi, evolutionRendementApi } from '@/api'
-import type { DonneesEvolution, EmployeGlobale, OptionsRendement } from '@/api/rendements'
+import type { EcartEvolution, DonneesEvolution, EmployeGlobale, OptionsRendement } from '@/api/rendements'
 import { useToast } from '@/composables/useToast'
 import GraphiqueCourbes from '@/components/rendement/GraphiqueCourbes.vue'
+import UiModale from '@/components/ui/UiModale.vue'
 import { calculerEcarts, dansTolerance, formatPct } from '@/utils/rendement'
 import GraphiqueCamembert from '@/components/rendement/GraphiqueCamembert.vue'
 import ListeCases from '@/components/rendement/ListeCases.vue'
@@ -119,6 +120,14 @@ const ecarts = computed(() => calculerEcarts(donnees.value?.courbes ?? []))
 const ecartMoyen = computed(() => (ecarts.value.length ? ecarts.value.reduce((s, e) => s + e.pct, 0) / ecarts.value.length : null))
 /** Écarts hors tolérance : les seuls affichés sur le graphique */
 const ecartsVisibles = computed(() => ecarts.value.filter((e) => !dansTolerance(e.pct, ecart.min, ecart.max)))
+// Explication d'un écart (clic sur une date du panneau)
+const explications = computed(() => new Map((donnees.value?.ecarts?.dates ?? []).map((e) => [e.date, e])))
+const explicationDe = (i: number) => explications.value.get(donnees.value?.dates[i] ?? '')
+const nbInversions = computed(() => (donnees.value?.ecarts?.dates ?? []).filter((e) => e.inversion).length)
+const ecartOuvert = ref<EcartEvolution | null>(null)
+const detailOuvert = computed({ get: () => !!ecartOuvert.value, set: (v) => { if (!v) ecartOuvert.value = null } })
+const n2 = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString('fr-FR', { maximumFractionDigits: 2 }))
+const dateLongue = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 const dateCourte = (i: number) =>
   new Date(`${donnees.value!.dates[i]}T12:00:00`).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
 const partsTemps = computed(() => (donnees.value?.temps_par_tache ?? []).map((t) => ({ nom: t.nom, valeur: t.heures })))
@@ -201,12 +210,23 @@ async function exporter() {
             <label>de <input v-model.number="ecart.min" class="saisie" type="number" step="0.5" aria-label="Tolérance minimale en %" /> %</label>
             <label>à <input v-model.number="ecart.max" class="saisie" type="number" step="0.5" aria-label="Tolérance maximale en %" /> %</label>
           </fieldset>
+          <p v-if="nbInversions" class="alerte-inversion texte-xs">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true" /> {{ nbInversions }} jour(s) où « {{ donnees?.courbes[1]?.nom }} » passe au-dessus :
+            cliquez une date pour comprendre pourquoi.
+          </p>
           <ul v-if="ecarts.length" class="liste-dates">
-            <li v-for="e in ecarts" :key="e.i" :class="{ masque: dansTolerance(e.pct, ecart.min, ecart.max) }"
-              :title="dansTolerance(e.pct, ecart.min, ecart.max) ? 'Dans la tolérance : non affiché' : undefined">
-              <span>{{ dateCourte(e.i) }}</span><span class="gras">{{ formatPct(e.pct) }}</span>
+            <li v-for="e in ecarts" :key="e.i" :class="{ masque: dansTolerance(e.pct, ecart.min, ecart.max), inversion: explicationDe(e.i)?.inversion }">
+              <button type="button" class="date-ecart" :title="explicationDe(e.i)?.explication ?? (dansTolerance(e.pct, ecart.min, ecart.max) ? 'Dans la tolérance : non affiché' : undefined)"
+                @click="ecartOuvert = explicationDe(e.i) ?? null">
+                <span>{{ dateCourte(e.i) }}<i v-if="explicationDe(e.i)?.inversion" class="bi bi-arrow-up-circle-fill" aria-label="inversion" /></span>
+                <span class="gras">{{ formatPct(e.pct) }}</span>
+              </button>
             </li>
           </ul>
+          <p v-if="donnees?.ecarts?.periode && donnees.courbes.length === 2" class="texte-xs texte-doux periode-ecart">
+            Sur toute la période : {{ donnees.courbes[0]!.nom }} {{ n2(donnees.ecarts.periode.courbes[0]!.rendement) }},
+            {{ donnees.courbes[1]!.nom }} {{ n2(donnees.ecarts.periode.courbes[1]!.rendement) }} {{ unite }}/j.
+          </p>
           <p v-else class="texte-xs texte-doux">Aucune date où les deux courbes existent.</p>
         </section>
       </aside>
@@ -317,10 +337,55 @@ async function exporter() {
           aide="Aucun coché : tous." />
       </aside>
     </div>
+
+    <UiModale v-model="detailOuvert" :titre="ecartOuvert ? `Écart du ${dateLongue(ecartOuvert.date)}` : 'Écart'" taille="grande">
+      <template v-if="ecartOuvert && donnees">
+        <p class="explication" :class="{ inversion: ecartOuvert.inversion }">
+          <i class="bi" :class="ecartOuvert.inversion ? 'bi-exclamation-triangle-fill' : 'bi-info-circle-fill'" aria-hidden="true" />
+          {{ ecartOuvert.explication }}
+        </p>
+        <table class="detail-ecart">
+          <thead><tr><th>Ce jour-là</th><th class="droite">Quantité attribuée</th><th class="droite">Heures</th><th class="droite">Rendement / j</th></tr></thead>
+          <tbody>
+            <tr v-for="(b, i) in ecartOuvert.courbes" :key="i">
+              <td><span class="pastille-courbe" :style="{ background: donnees.courbes[i]?.couleur }" /> {{ donnees.courbes[i]?.nom }}</td>
+              <td class="droite">{{ n2(b.quantite) }}</td><td class="droite">{{ n2(b.heures) }}</td><td class="droite gras">{{ n2(b.rendement) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <h3 class="titre-detail">Par projet / commune</h3>
+        <table class="detail-ecart">
+          <thead><tr><th rowspan="2">Projet / Commune</th><th v-for="(c, i) in donnees.courbes" :key="i" colspan="3" class="centre">{{ c.nom }}</th></tr>
+            <tr><template v-for="i in donnees.courbes.length" :key="`s${i}`"><th class="droite">Quantité</th><th class="droite">Heures</th><th class="droite">Rend. / j</th></template></tr></thead>
+          <tbody>
+            <tr v-for="p in ecartOuvert.projets" :key="p.projet">
+              <td class="gras">{{ p.projet }}</td>
+              <template v-for="(b, i) in p.courbes" :key="i"><td class="droite">{{ n2(b.quantite) }}</td><td class="droite">{{ n2(b.heures) }}</td><td class="droite">{{ n2(b.rendement) }}</td></template>
+            </tr>
+          </tbody>
+        </table>
+        <p class="texte-xs texte-doux">La quantité d’une description est répartie sur ses jours au prorata du temps de chaque courbe : un même projet peut donc
+          avoir des quantités différentes d’une courbe à l’autre le même jour. Sur toute la période, la quantité totale est la même dans les deux courbes.</p>
+      </template>
+    </UiModale>
   </div>
 </template>
 
 <style scoped>
+.alerte-inversion { display: flex; gap: 6px; padding: 6px 8px; border-radius: var(--rayon-s); background: color-mix(in srgb, #f59e0b 14%, var(--surface)); color: #92400e; }
+.date-ecart { display: flex; width: 100%; justify-content: space-between; gap: 6px; border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.date-ecart:hover { text-decoration: underline; }
+.liste-dates li.inversion { background: color-mix(in srgb, #f59e0b 12%, transparent); border-radius: 4px; }
+.liste-dates li.inversion i { margin-left: 4px; color: #d97706; }
+.periode-ecart { margin-top: 6px; }
+.explication { display: flex; gap: 8px; padding: 10px 12px; border-radius: var(--rayon); background: var(--marine-pale); color: var(--marine); font-size: var(--taille-s); line-height: 1.5; }
+.explication.inversion { background: color-mix(in srgb, #f59e0b 14%, var(--surface)); color: #92400e; }
+.detail-ecart { width: 100%; margin-top: var(--e3); border-collapse: collapse; font-size: var(--taille-s); }
+.detail-ecart th { padding: 6px 8px; background: var(--marine); color: #fff; text-align: left; font-weight: 600; font-size: var(--taille-xs); }
+.detail-ecart td { padding: 6px 8px; border-bottom: 1px solid var(--bordure); }
+.detail-ecart .droite { text-align: right; } .detail-ecart .centre { text-align: center; }
+.pastille-courbe { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.titre-detail { margin: var(--e3) 0 0; font-size: var(--taille-s); color: var(--marine); text-transform: uppercase; letter-spacing: 0.04em; }
 .legende-types { display: flex; align-items: center; gap: 6px; margin: -4px 0 0 4px; }
 .pastille-type { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .page-large { max-width: none; }
