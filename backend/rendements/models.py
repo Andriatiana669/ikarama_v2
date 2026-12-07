@@ -106,6 +106,9 @@ class ParametresGraphiques(models.Model):
     barre1_taches = models.ManyToManyField('marches.Tache', blank=True, related_name='+', verbose_name='tâches de la barre 1')
     barre2_nom = models.CharField('nom de la barre 2', max_length=60, default='Barre 2')
     barre2_couleur = models.CharField('couleur de la barre 2', max_length=7, default='#B7791F')
+    # Type de membre (permanent / renfort) : la marque de couleur des employés dans les graphiques
+    couleur_permanent = models.CharField('couleur des permanents', max_length=7, default='#1E8A5A')
+    couleur_renfort = models.CharField('couleur des renforts', max_length=7, default='#E8590C')
     barre2_taches = models.ManyToManyField('marches.Tache', blank=True, related_name='+', verbose_name='tâches de la barre 2')
     # Autorise le mode « Données des feuilles » dans les onglets du Rendement (anciennes données sans pointage)
     donnees_feuilles = models.BooleanField('autoriser les données des feuilles', default=False)

@@ -163,6 +163,9 @@ export interface ParametresGraphiques {
   donnees_pointages?: boolean
   /** Synchronisation des données : mêmes Affaires et Prestations dans les onglets du Rendement */
   synchronisation?: boolean
+  /** Type de membre : couleur des permanents et des renforts dans les graphiques */
+  couleur_permanent?: string
+  couleur_renfort?: string
 }
 export const parametresGraphiquesApi = {
   lire: async (): Promise<ParametresGraphiques> => (await apiClient.get('/rendements/graphiques/')).data,

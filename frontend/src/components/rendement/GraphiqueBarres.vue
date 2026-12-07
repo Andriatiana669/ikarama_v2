@@ -11,7 +11,9 @@ const props = defineProps<{
   heures?: boolean
   /** Noms de l'axe X à la verticale (noms d'employés : évite qu'ils se chevauchent) */
   verticales?: boolean
-  barres: { nom: string; valeur: number | null; objectif: number; detail: string; unite: string; global?: boolean }[]
+  barres: { nom: string; valeur: number | null; objectif: number; detail: string; unite: string; global?: boolean
+    /** Type de membre : couleur du nom et pastille sous la barre (Permanent / Renfort) */
+    marque?: string }[]
 }>()
 
 const L = 680, G = 56, D = 70, HAUT = 20
@@ -73,9 +75,11 @@ const court = (t: string) => (t.length > 14 ? `${t.slice(0, 13)}…` : t)
         :height="Math.max(1, y(0) - y(b.valeur))" rx="5" fill="url(#hachures)" :class="b.valeur >= b.objectif ? 'trait-ok' : 'trait-manque'" />
       <line v-if="objectifUnique === null && !heures" :x1="x(i) - largeurBarre / 2 - 6" :x2="x(i) + largeurBarre / 2 + 6" :y1="y(b.objectif)" :y2="y(b.objectif)" class="objectif" />
       <text v-if="b.valeur !== null" :x="x(i)" :y="y(b.valeur) - 6" class="valeur" text-anchor="middle">{{ valeur(b.valeur) }}</text>
-      <text v-if="verticales" :transform="`translate(${x(i) + 3}, ${H - BAS + 8}) rotate(-90)`" class="axe" :class="{ gras: b.global }"
-        text-anchor="end">{{ b.nom.length > 22 ? `${b.nom.slice(0, 21)}…` : b.nom }}</text>
-      <text v-else :x="x(i)" :y="H - BAS + 18" class="axe" :class="{ gras: b.global }" text-anchor="middle">{{ court(b.nom) }}</text>
+      <circle v-if="b.marque" :cx="x(i)" :cy="H - BAS + 5" r="3.5" :fill="b.marque" />
+      <text v-if="verticales" :transform="`translate(${x(i) + 3}, ${H - BAS + (b.marque ? 13 : 8)}) rotate(-90)`" class="axe" :class="{ gras: b.global }"
+        :style="b.marque ? { fill: b.marque, fontWeight: 700 } : undefined" text-anchor="end">{{ b.nom.length > 22 ? `${b.nom.slice(0, 21)}…` : b.nom }}</text>
+      <text v-else :x="x(i)" :y="H - BAS + 18" class="axe" :class="{ gras: b.global }" :style="b.marque ? { fill: b.marque, fontWeight: 700 } : undefined"
+        text-anchor="middle">{{ court(b.nom) }}</text>
       <text v-if="objectifUnique === null && !verticales && !heures" :x="x(i)" :y="H - BAS + 32" class="axe unite" text-anchor="middle">{{ b.unite }}</text>
     </g>
   </svg>

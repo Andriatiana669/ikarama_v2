@@ -4,7 +4,7 @@ import { computed } from 'vue'
 
 const props = defineProps<{
   groupes: { nom: string; couleur: string }[]
-  employes: { nom: string; valeurs: (number | null)[]; detail: string }[]
+  employes: { nom: string; valeurs: (number | null)[]; detail: string; marque?: string }[]
   unite: string
 }>()
 
@@ -45,7 +45,9 @@ const court = (t: string) => (t.length > 22 ? `${t.slice(0, 21)}…` : t)
             <text :x="xBarre(i, gi)" :y="y(e.valeurs[gi]!) - 5" class="valeur" text-anchor="middle">{{ n(e.valeurs[gi]!) }}{{ unite === 'h' ? ' h' : '' }}</text>
           </g>
         </template>
-        <text :transform="`translate(${xGroupe(i) + 3}, ${H - BAS + 8}) rotate(-90)`" class="axe nom" text-anchor="end">{{ court(e.nom) }}</text>
+        <circle v-if="e.marque" :cx="xGroupe(i)" :cy="H - BAS + 5" r="3.5" :fill="e.marque" />
+        <text :transform="`translate(${xGroupe(i) + 3}, ${H - BAS + (e.marque ? 13 : 8)}) rotate(-90)`" class="axe nom" text-anchor="end"
+          :style="e.marque ? { fill: e.marque, fontWeight: 700 } : undefined">{{ court(e.nom) }}</text>
       </g>
     </svg>
     <ul class="legende">

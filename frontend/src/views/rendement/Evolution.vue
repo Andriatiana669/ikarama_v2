@@ -13,6 +13,7 @@ import GraphiqueCourbes from '@/components/rendement/GraphiqueCourbes.vue'
 import { calculerEcarts, dansTolerance, formatPct } from '@/utils/rendement'
 import GraphiqueCamembert from '@/components/rendement/GraphiqueCamembert.vue'
 import ListeCases from '@/components/rendement/ListeCases.vue'
+import { useTypeMembre } from '@/composables/useTypeMembre'
 import { useSynchronisationRendement } from '@/composables/useSynchronisationRendement'
 import UiBouton from '@/components/ui/UiBouton.vue'
 import BoutonSourceDonnees from '@/components/rendement/BoutonSourceDonnees.vue'
@@ -22,7 +23,9 @@ import UiEtatVide from '@/components/ui/UiEtatVide.vue'
 
 const toast = useToast()
 
+const typeMembre = useTypeMembre()
 const choix = reactive({
+  typesMembre: [] as (string | number)[],
   affaires: [] as number[], prestations: [] as number[],
   employes: [] as number[], statut: '' as number | '', mois: [] as string[], debut: '', fin: '',
   // Listes à cocher (commentaires complets ; « __sans__ » = Sans commentaire)
@@ -39,7 +42,7 @@ const filtres = computed(() => ({
   commentaires_controle: choix.commentairesControle.length ? JSON.stringify(choix.commentairesControle) : '',
   source: source.valeur.value,
   affaires: choix.affaires.join(','), prestations: choix.prestations.join(','),
-  employes: choix.employes.join(','), statut: choix.statut ? String(choix.statut) : '',
+  employes: choix.employes.join(','), types_membre: choix.typesMembre.join(','), statut: choix.statut ? String(choix.statut) : '',
   mois: choix.mois.join(','), debut: choix.debut, fin: choix.fin,
 }))
 
@@ -175,6 +178,11 @@ async function exporter() {
         <ListeCases v-model="choix.prestations" v-model:recherche="synchro.recherches.prestations" titre="Prestations" :options="options?.prestations ?? []" />
         <ListeCases v-model="choix.employes" titre="Liste des employés"
           :options="(donnees?.liste_employes ?? []).map((e) => ({ id: e.id, nom: e.identifiant }))" aide="Aucun coché : tous." />
+        <ListeCases v-model="choix.typesMembre" titre="Type de membre" :options="typeMembre.options" aide="Aucun coché : tous (type à la date du travail)." />
+        <p class="legende-types texte-xs texte-doux">
+          <span class="pastille-type" :style="{ background: typeMembre.couleur('PERMANENT') }" /> Permanent
+          <span class="pastille-type" :style="{ background: typeMembre.couleur('RENFORT') }" /> Renfort
+        </p>
 
         <section class="liste-ecart carte">
           <header class="entete-ecart">Écart entre les courbes</header>
@@ -313,6 +321,8 @@ async function exporter() {
 </template>
 
 <style scoped>
+.legende-types { display: flex; align-items: center; gap: 6px; margin: -4px 0 0 4px; }
+.pastille-type { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .page-large { max-width: none; }
 .ligne-titre { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e3); margin-bottom: var(--e4); }
 .bandeau-source { margin-bottom: var(--e4); }

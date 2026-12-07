@@ -143,7 +143,63 @@ def lignes_selection(projet_ids, parametres):
     mois_choisis = {m for m in str(parametres.get('mois') or '').split(',') if len(m) == 7}
     if mois_choisis:
         lignes = [l for l in lignes if l.date_debut and l.date_debut.strftime('%Y-%m') in mois_choisis]
+    # Type de membre (Permanent / Renfort) à la date du travail, d'après l'historique des membres de l'affaire
+    annoter_types_membre(lignes)
+    types_choisis = {t for t in str(parametres.get('types_membre') or '').split(',') if t in ('PERMANENT', 'RENFORT')}
+    if types_choisis:
+        lignes = [l for l in lignes if l.type_membre in types_choisis]
     return lignes, mois_disponibles
+
+
+def annoter_types_membre(lignes):
+    """Chaque ligne reçoit type_membre : PERMANENT ou RENFORT (type de son employé sur l'affaire, à la date de la ligne)."""
+    from marches.membres import TypesALaDate
+    from marches.models import Description
+    a_annoter = [l for l in lignes if not hasattr(l, 'type_membre')]
+    if not a_annoter:
+        return
+    affaire_de = dict(Description.objects.filter(pk__in={l.description_id for l in a_annoter if l.description_id})
+                      .values_list('pk', 'projet__affaire_id'))
+    types = TypesALaDate(set(affaire_de.values()))
+    for l in a_annoter:
+        affaire_id = affaire_de.get(l.description_id)
+        l.type_membre = types.type(affaire_id, l.employe_id, l.date_debut) if affaire_id and l.employe_id else 'PERMANENT'
+
+
+def filtrer_parts_type_membre(parts, parametres):
+    """Filtre « Type de membre » sur des parts de pointage (type de la personne sur l'affaire, à la date du pointage)."""
+    from marches.membres import TypesALaDate
+    from marches.models import Description
+    choisis = {t for t in str(parametres.get('types_membre') or '').split(',') if t in ('PERMANENT', 'RENFORT')}
+    if not choisis:
+        return parts
+    parts = list(parts)
+    affaire_de = dict(Description.objects.filter(pk__in={p.description_id for p in parts}).values_list('pk', 'projet__affaire_id'))
+    types = TypesALaDate(set(affaire_de.values()))
+    return [p for p in parts if types.type(affaire_de.get(p.description_id), p.pointage.employe_id, p.pointage.date) in choisis]
+
+
+def types_par_employe(lignes):
+    """Le type majoritaire de chaque employé dans la sélection (sert à la couleur des graphiques)."""
+    from collections import Counter
+    compte = {}
+    for l in lignes:
+        if l.employe_id:
+            compte.setdefault(l.employe_id, Counter())[getattr(l, 'type_membre', 'PERMANENT')] += 1
+    return {e: c.most_common(1)[0][0] for e, c in compte.items()}
+
+
+def ajouter_types(reponse, types):
+    """Ajoute type_membre à chaque entrée d'employé (dictionnaire avec « id » et « identifiant ») de la réponse."""
+    if isinstance(reponse, dict):
+        if 'id' in reponse and 'identifiant' in reponse:
+            reponse['type_membre'] = types.get(reponse['id'], 'PERMANENT')
+        for valeur in reponse.values():
+            ajouter_types(valeur, types)
+    elif isinstance(reponse, list):
+        for valeur in reponse:
+            ajouter_types(valeur, types)
+    return reponse
 
 
 def temps_pointes(parametres, **filtre_description):
@@ -712,6 +768,7 @@ def analyse_employes(user, parametres):
     projet_de = {p.id: p for p in projets}
 
     parts = dates(filtrer_taches(temps_pointes(parametres, projet_id__in=list(projet_de)), ids(parametres.get('taches'))))
+    parts = filtrer_parts_type_membre(parts, parametres)   # Type de membre, à la date de chaque pointage
 
     personnes = {}
     for part in parts:
@@ -866,3 +923,10 @@ def analyse_employes(user, parametres):
             'suivi': {'mois': mois_employe, 'lignes': lignes_suivi},
         })
     return resultat
+
+
+
+def avec_types_membre(user, parametres, reponse):
+    """La réponse d'un onglet du Rendement, chaque employé portant son type de membre (couleur des graphiques)."""
+    lignes, _ = lignes_selection([p.id for p in projets_selectionnes(user, parametres)], parametres)
+    return ajouter_types(reponse, types_par_employe(lignes))

@@ -188,6 +188,11 @@ export interface Affaire {
   pointage_seul?: boolean
   /** Report DT : Quantité = Quantité linéaire × Surface ÷ Linéaire total */
   report_dt?: boolean
+  /** Membres permanents et renforts (membres = tous) */
+  membres_permanents?: Identifiant[]
+  membres_permanents_details?: EmployeResume[]
+  membres_renfort?: Identifiant[]
+  membres_renfort_details?: EmployeResume[]
 }
 
 export interface Projet {

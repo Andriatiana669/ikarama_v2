@@ -10,7 +10,11 @@ export const affairesApi = {
   cocherPrestation: (affaire: Identifiant, prestation: Identifiant, coche: boolean) =>
     affaires.action<{ coche: boolean }>(affaire, 'prestations', { prestation, coche }),
   /** Réservé aux responsables de l'affaire (et aux administrateurs) */
-  modifierMembres: (affaire: Identifiant, membres: Identifiant[]) => affaires.action<Affaire>(affaire, 'membres', { membres }),
+  modifierMembres: (affaire: Identifiant, permanents: Identifiant[], renforts: Identifiant[]) =>
+    affaires.action<Affaire>(affaire, 'membres', { membres_permanents: permanents, membres_renfort: renforts }),
+  /** Ajouts, retraits et passages permanent <-> renfort des membres */
+  historiqueMembres: async (affaire: Identifiant): Promise<{ date: string; employe: string; employe_id: number; action: string
+    ancien_type: string; nouveau_type: string; auteur: string }[]> => (await apiClient.get(`/marches/affaires/${affaire}/historique-membres/`)).data,
   desarchiver: (affaire: Identifiant) => affaires.action<Affaire>(affaire, 'desarchiver'),
   /** Suppression définitive (refusée s'il reste des prestations cochées, projets ou descriptions) */
   supprimerDefinitivement: (affaire: Identifiant) => affaires.action<void>(affaire, 'supprimer'),

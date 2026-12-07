@@ -12,6 +12,7 @@ import type { CaseAnalyse, DonneesAnalyse, OptionsRendement } from '@/api/rendem
 import { useToast } from '@/composables/useToast'
 import GraphiqueBulles from '@/components/rendement/GraphiqueBulles.vue'
 import ListeCases from '@/components/rendement/ListeCases.vue'
+import { useTypeMembre } from '@/composables/useTypeMembre'
 import UiBouton from '@/components/ui/UiBouton.vue'
 import BoutonSourceDonnees from '@/components/rendement/BoutonSourceDonnees.vue'
 import { useSourceDonnees } from '@/composables/useSourceDonnees'
@@ -19,14 +20,16 @@ import UiChargement from '@/components/ui/UiChargement.vue'
 import UiEtatVide from '@/components/ui/UiEtatVide.vue'
 
 const toast = useToast()
-const choix = reactive({ affaires: [] as number[], prestations: [] as number[], taches: [] as number[], employes: [] as number[], mois: [] as string[] })
+const typeMembre = useTypeMembre()
+const choix = reactive({
+  typesMembre: [] as (string | number)[], affaires: [] as number[], prestations: [] as number[], taches: [] as number[], employes: [] as number[], mois: [] as string[] })
 // Données des feuilles (état commun aux onglets du Rendement)
 const source = useSourceDonnees()
 
 const filtres = computed(() => ({
   source: source.valeur.value,
   affaires: choix.affaires.join(','), prestations: choix.prestations.join(','), taches: choix.taches.join(','),
-  employes: choix.employes.join(','), mois: choix.mois.join(','),
+  employes: choix.employes.join(','), types_membre: choix.typesMembre.join(','), mois: choix.mois.join(','),
 }))
 const options = ref<OptionsRendement | null>(null)
 const donnees = ref<DonneesAnalyse | null>(null)
@@ -135,6 +138,11 @@ async function exporter() {
       <aside class="colonne-filtres">
         <ListeCases v-model="choix.employes" titre="Employés à comparer"
           :options="(donnees?.liste_employes ?? []).map((e) => ({ id: e.id, nom: e.identifiant }))" aide="Cochez un ou plusieurs employés." />
+        <ListeCases v-model="choix.typesMembre" titre="Type de membre" :options="typeMembre.options" aide="Aucun coché : tous (type à la date du travail)." />
+        <p class="legende-types texte-xs texte-doux">
+          <span class="pastille-type" :style="{ background: typeMembre.couleur('PERMANENT') }" /> Permanent
+          <span class="pastille-type" :style="{ background: typeMembre.couleur('RENFORT') }" /> Renfort
+        </p>
         <ListeCases v-model="choix.affaires" titre="Affaires" :options="options?.affaires ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.prestations" titre="Prestations" :options="options?.prestations ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.taches" titre="Tâches" :options="options?.taches ?? []" aide="Seules les cochées comptent dans le temps (aucune : toutes)." />
@@ -164,7 +172,8 @@ async function exporter() {
           <article v-for="e in donnees?.employes ?? []" :key="e.id" class="carte employe">
             <header class="tete">
               <div>
-                <h2>{{ e.identifiant }}</h2>
+                <h2><span class="pastille-type" :style="{ background: typeMembre.couleur((e as { type_membre?: string }).type_membre) }"
+                  :title="(e as { type_membre?: string }).type_membre === 'RENFORT' ? 'Renfort' : 'Permanent'" /> {{ e.identifiant }}</h2>
                 <p class="texte-xs texte-doux">{{ e.nom_affiche }}, {{ periode }} : {{ f(e.heures_mois, 1) }} h pointées</p>
               </div>
             </header>
@@ -228,6 +237,8 @@ async function exporter() {
 </template>
 
 <style scoped>
+.legende-types { display: flex; align-items: center; gap: 6px; margin: -4px 0 0 4px; }
+.pastille-type { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .page-large { max-width: none; }
 .ligne-titre { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--e3); margin-bottom: var(--e4); }
 .bandeau-source { margin-bottom: var(--e4); }

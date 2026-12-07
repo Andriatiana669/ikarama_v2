@@ -94,8 +94,8 @@ class GlobaleView(APIView):
     module = 'rendements'
 
     def get(self, request):
-        from .analyse import globale
-        return Response(globale(request.user, request.query_params))
+        from .analyse import avec_types_membre, globale
+        return Response(avec_types_membre(request.user, request.query_params, globale(request.user, request.query_params)))
 
 
 class ExportGlobaleView(APIView):
@@ -120,8 +120,8 @@ class EvolutionView(APIView):
     module = 'rendements'
 
     def get(self, request):
-        from .analyse import evolution
-        return Response(evolution(request.user, request.query_params))
+        from .analyse import avec_types_membre, evolution
+        return Response(avec_types_membre(request.user, request.query_params, evolution(request.user, request.query_params)))
 
 
 class ExportEvolutionView(APIView):
@@ -156,6 +156,7 @@ class ParametresGraphiquesView(APIView):
             'courbe2_nom': p.courbe2_nom, 'courbe2_couleur': p.courbe2_couleur, 'courbe2_taches': taches(p.courbe2_taches),
             'barre1_nom': p.barre1_nom, 'barre1_couleur': p.barre1_couleur, 'barre1_taches': taches(p.barre1_taches),
             'barre2_nom': p.barre2_nom, 'barre2_couleur': p.barre2_couleur, 'barre2_taches': taches(p.barre2_taches),
+            'couleur_permanent': p.couleur_permanent, 'couleur_renfort': p.couleur_renfort,
             **{c: getattr(p, c) for c in self.SEUILS},
             'donnees_feuilles': p.donnees_feuilles,
             'donnees_pointages': p.donnees_pointages,
@@ -186,6 +187,13 @@ class ParametresGraphiquesView(APIView):
                 erreurs[f'{prefixe}_couleur'] = ['Couleur au format #RRGGBB.']
             setattr(p, f'{prefixe}_nom', nom[:60])
             setattr(p, f'{prefixe}_couleur', couleur.upper())
+        for champ in ('couleur_permanent', 'couleur_renfort'):
+            if champ in request.data:
+                couleur = str(request.data.get(champ) or '').strip()
+                if not re.fullmatch(r'#[0-9A-Fa-f]{6}', couleur):
+                    erreurs[champ] = ['Couleur au format #RRGGBB.']
+                else:
+                    setattr(p, champ, couleur.upper())
         for champ, (mini, maxi) in self.SEUILS.items():
             if champ in request.data:
                 try:
@@ -214,8 +222,8 @@ class ReelObjectifView(APIView):
     module = 'rendements'
 
     def get(self, request):
-        from .analyse import reel_objectif
-        return Response(reel_objectif(request.user, request.query_params))
+        from .analyse import avec_types_membre, reel_objectif
+        return Response(avec_types_membre(request.user, request.query_params, reel_objectif(request.user, request.query_params)))
 
 
 class ExportReelObjectifView(APIView):
@@ -241,8 +249,8 @@ class EvaluationView(APIView):
     module = 'rendements'
 
     def get(self, request):
-        from .analyse import evaluation
-        return Response(evaluation(request.user, request.query_params))
+        from .analyse import avec_types_membre, evaluation
+        return Response(avec_types_membre(request.user, request.query_params, evaluation(request.user, request.query_params)))
 
 
 class ExportEvaluationView(APIView):
@@ -270,8 +278,8 @@ class AnalyseEmployesView(APIView):
     module = 'rendements'
 
     def get(self, request):
-        from .analyse import analyse_employes
-        return Response(analyse_employes(request.user, request.query_params))
+        from .analyse import avec_types_membre, analyse_employes
+        return Response(avec_types_membre(request.user, request.query_params, analyse_employes(request.user, request.query_params)))
 
 
 class ExportAnalyseEmployesView(APIView):

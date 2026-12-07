@@ -143,7 +143,12 @@ class AffaireSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
         return obj.agence.valeur if obj.agence_id else ''
     niveau_suivi = 'affaire'
     responsables = PersonnesField(many=True, allow_empty=False)
-    membres = PersonnesField(many=True, allow_empty=False)
+    # Tous les membres (lecture ; en écriture, pour les imports) ; à l'écran : permanents et renforts séparés
+    membres = PersonnesField(many=True, required=False, allow_empty=False)
+    membres_permanents = PersonnesField(many=True, required=False, write_only=True)
+    membres_renfort = PersonnesField(many=True, required=False)
+    membres_renfort_details = EmployeResumeSerializer(source='membres_renfort', many=True, read_only=True)
+    membres_permanents_details = serializers.SerializerMethodField()
     responsables_details = EmployeResumeSerializer(source='responsables', many=True, read_only=True)
     membres_details = EmployeResumeSerializer(source='membres', many=True, read_only=True)
     nb_prestations = serializers.IntegerField(read_only=True, required=False)
@@ -157,7 +162,8 @@ class AffaireSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
     class Meta:
         model = Affaire
         fields = ['id', 'num_affaire', 'nom', 'temps', 'temps_tache', 'statut', 'responsables', 'responsables_details',
-                  'membres', 'membres_details', 'nb_prestations', 'mon_role', 'actif', 'cree_par_details',
+                  'membres', 'membres_details', 'membres_permanents', 'membres_permanents_details', 'membres_renfort',
+                  'membres_renfort_details', 'nb_prestations', 'mon_role', 'actif', 'cree_par_details',
                   'cree_le', 'modifie_le', 'pointage_seul', 'report_dt', 'agence', 'agence_nom']
         extra_kwargs = {'actif': {'read_only': True}}
 
@@ -174,6 +180,50 @@ class AffaireSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
         if any(p.pk == moi.pk for p in obj.membres.all()):
             return 'MEMBRE'
         return None
+
+    def to_representation(self, obj):
+        donnees = super().to_representation(obj)
+        renforts = set(donnees.get('membres_renfort') or [])
+        donnees['membres_permanents'] = [pk for pk in donnees.get('membres') or [] if pk not in renforts]
+        return donnees
+
+    def get_membres_permanents_details(self, obj):
+        renforts = {e.pk for e in obj.membres_renfort.all()}
+        return EmployeResumeSerializer([e for e in obj.membres.all() if e.pk not in renforts], many=True).data
+
+    def validate(self, donnees):
+        donnees = super().validate(donnees)
+        if 'membres_permanents' in donnees or 'membres_renfort' in donnees:
+            # Écran : membres = permanents + renforts (une personne ne peut pas être les deux)
+            renforts = list(dict.fromkeys(donnees.get('membres_renfort', [])))
+            permanents = [p for p in dict.fromkeys(donnees.pop('membres_permanents', [])) if p not in renforts]
+            donnees['membres'] = permanents + renforts
+            donnees['membres_renfort'] = renforts
+        elif 'membres' in donnees and self.instance is not None:
+            # Imports (seulement « membres ») : les renforts existants restent renforts
+            donnees['membres_renfort'] = [e for e in self.instance.membres_renfort.all() if e in donnees['membres']]
+        if 'membres' in donnees and not donnees['membres']:
+            raise serializers.ValidationError({'membres_permanents': 'Ajoutez au moins un membre.'})
+        if self.instance is None and 'membres' not in donnees:
+            raise serializers.ValidationError({'membres_permanents': 'Ajoutez au moins un membre.'})
+        return donnees
+
+    def _enregistrer_membres(self, affaire, avant):
+        from .membres import enregistrer_changements, types_actuels
+        requete = self.context.get('request')
+        enregistrer_changements(affaire, avant, types_actuels(affaire), getattr(getattr(requete, 'user', None), 'employe', None))
+
+    def create(self, donnees):
+        affaire = super().create(donnees)
+        self._enregistrer_membres(affaire, {})
+        return affaire
+
+    def update(self, affaire, donnees):
+        from .membres import types_actuels
+        avant = types_actuels(affaire)
+        affaire = super().update(affaire, donnees)
+        self._enregistrer_membres(affaire, avant)
+        return affaire
 
     def validate_num_affaire(self, valeur):
         return (valeur or '').strip()   # facultatif, et plusieurs affaires peuvent avoir le même n°

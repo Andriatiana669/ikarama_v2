@@ -77,7 +77,7 @@ class AffaireViewSet(ImportExcelMixin, ActifMixin, BaseMarche):
     search_fields = ['nom', 'num_affaire']
     ordering_fields = BaseMarche.ordering_fields + ['num_affaire']
     filtres = {'responsable': 'responsables', 'membre': 'membres'}
-    verbes_actions = {**BaseMarche.verbes_actions, 'prestations': 'modifier', 'membres': 'modifier',
+    verbes_actions = {**BaseMarche.verbes_actions, 'prestations': 'modifier', 'membres': 'modifier', 'historique_membres': 'voir',
                       'desarchiver': 'desarchiver', 'supprimer': 'supprimer', 'modele': 'voir', 'importer': 'importer',
                       'exporter': 'exporter', 'destroy': 'archiver'}
 
@@ -192,14 +192,35 @@ class AffaireViewSet(ImportExcelMixin, ActifMixin, BaseMarche):
         if not (affaire.responsables.filter(pk=getattr(moi, 'pk', None)).exists()
                 or peut_sur(request.user, 'marches_affaires', 'modifier', affaire)):
             raise PermissionDenied("Seuls les responsables de l'affaire peuvent modifier ses membres.")
-        champ = PersonnesField(many=True, allow_empty=False)
+        from .membres import enregistrer_changements, types_actuels
+        champ = PersonnesField(many=True, allow_empty=True)
         try:
-            membres = champ.to_internal_value(request.data.get('membres', []))
+            if 'membres_permanents' in request.data or 'membres_renfort' in request.data:
+                renforts = champ.to_internal_value(request.data.get('membres_renfort', []))
+                membres = [p for p in champ.to_internal_value(request.data.get('membres_permanents', [])) if p not in renforts] + renforts
+            else:   # ancien format : tous les membres ; les renforts existants restent renforts
+                membres = champ.to_internal_value(request.data.get('membres', []))
+                renforts = [e for e in affaire.membres_renfort.all() if e in membres]
         except serializers.ValidationError as exc:
             raise serializers.ValidationError({'membres': exc.detail})
+        if not membres:
+            raise serializers.ValidationError({'membres': 'Ajoutez au moins un membre.'})
+        avant = types_actuels(affaire)
         affaire.membres.set(membres)
+        affaire.membres_renfort.set(renforts)
         affaire.save(update_fields=['modifie_le'])
+        enregistrer_changements(affaire, avant, types_actuels(affaire), moi)
         return Response(self.get_serializer(self.get_queryset().get(pk=affaire.pk)).data)
+
+    @action(detail=True, methods=['get'], url_path='historique-membres')
+    def historique_membres(self, request, pk=None):
+        """Ajouts, retraits et passages permanent <-> renfort des membres de l'affaire."""
+        affaire = self.get_object()
+        return Response([{'date': h.date, 'employe': h.employe.identifiant, 'employe_id': h.employe_id, 'action': h.get_action_display(),
+                          'ancien_type': h.get_ancien_type_display() if h.ancien_type else '',
+                          'nouveau_type': h.get_nouveau_type_display() if h.nouveau_type else '',
+                          'auteur': h.auteur.identifiant if h.auteur else ''}
+                         for h in affaire.historique_membres.select_related('employe', 'auteur')[:300]])
 
     @action(detail=True, methods=['post'])
     def supprimer(self, request, pk=None):

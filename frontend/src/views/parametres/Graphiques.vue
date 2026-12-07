@@ -156,6 +156,18 @@ async function enregistrer() {
 
       <section class="carte carte-corps pile">
         <header>
+          <h2 class="titre-section"><i class="bi bi-people" aria-hidden="true" /> Type de membre</h2>
+          <p class="texte-petit texte-doux">La couleur du nom des employés dans les graphiques du Rendement (pastille et nom), selon qu’ils sont
+            permanents ou renforts sur l’affaire, à la date du travail.</p>
+        </header>
+        <div class="ligne-courbe">
+          <div class="champ"><span class="champ-libelle">Permanent</span><UiCouleur v-model="p.couleur_permanent" /></div>
+          <div class="champ"><span class="champ-libelle">Renfort</span><UiCouleur v-model="p.couleur_renfort" /></div>
+        </div>
+      </section>
+
+      <section class="carte carte-corps pile">
+        <header>
           <h2 class="titre-section"><i class="bi bi-search" aria-hidden="true" /> Analyse : zones et signaux</h2>
           <p class="texte-petit texte-doux">Seuils de la carte du mois et des badges automatiques de l’onglet Analyse.</p>
         </header>

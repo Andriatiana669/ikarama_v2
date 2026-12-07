@@ -23,6 +23,10 @@ utilisée par le Tableau Livraison).
    **« Ajouter l'équipe de… »** ajoute d'un coup tous les subordonnés d'une personne (sous-équipes comprises), sans elle.
    Dans Responsables, **« Ajouter une configuration… »** ajoute un groupe préparé dans Paramètres > Configurations
    Responsables, et la configuration par défaut est déjà remplie pour une nouvelle affaire.
+   Les membres sont de deux types : **Membres permanents** et **Membres renfort**. Chaque ajout, retrait ou passage
+   permanent <-> renfort est inscrit dans l'**historique des membres** (icône d'horloge sur la ligne de l'affaire), avec
+   la date et l'auteur. Le Rendement compte le type **à la date du travail** : ce qui a été fait en renfort reste en
+   renfort, même après un passage en permanent.
    Choisissez l'**Agence** de l'affaire (liste avec recherche, gérée dans Tableau Livraison > Données) : elle est
    reprise dans les tableaux Livraison SharePoint. Dans le formulaire d'une **prestation**, le champ **Livraison
    SharePoint** (CARTO, DG, GC ou RH) indique le tableau où vont ses projets livrés.
@@ -128,6 +132,13 @@ chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendem
 
 Les exports Excel écrivent les colonnes numériques en **nombres** (feuilles : Quantité, Temps Estimatif, Temps de prod,
 Rendement objectif / j, Rendement prod, Temps de contrôle, Note de qualité ; pointages : temps en heures).
+
+## Le Rendement : permanents et renforts
+
+Dans Globale, Évolution, Analyse, Réel vs Objectif et Évaluation Employé, la liste **Type de membre** (Permanent,
+Renfort ; aucun coché = tous) filtre les données selon le type de chaque personne à la date du travail. Dans les
+graphiques, le nom de chaque employé porte la couleur de son type (réglable dans Paramètres > Graphiques).
+Une personne qui n'est pas membre en renfort de l'affaire (responsable, non-membre) compte comme permanente.
 
 ## Le Rendement
 

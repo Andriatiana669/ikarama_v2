@@ -5,6 +5,7 @@
          archives : affaires archivées, avec « Désarchiver »
 -->
 <script setup lang="ts">
+import UiModale from '@/components/ui/UiModale.vue'
 import { agencesApi } from '@/api'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { affairesApi } from '@/api'
@@ -56,7 +57,8 @@ const colonnes = computed<Colonne[]>(() => [
   ...(props.tache ? [{ cle: 'temps_tache', libelle: `Temps « ${props.tache.nom} »` }] : []),
   { cle: 'statut', libelle: 'Statut', masqueeParDefaut: secondaire.value },
   { cle: 'responsables', libelle: 'Responsable', cleExport: 'responsables_details' },
-  { cle: 'membres', libelle: 'Membres', cleExport: 'membres_details' },
+  { cle: 'membres', libelle: 'Membres permanents', cleExport: 'membres_permanents_details' },
+  { cle: 'membres_renfort', libelle: 'Membres renfort', cleExport: 'membres_renfort_details' },
   { cle: 'agence_nom', libelle: 'Agence', triable: false },
   { cle: 'pointage_seul', libelle: 'Options', cleExport: 'pointage_seul' },
   { cle: 'cree_par', libelle: 'Créée par', cleExport: 'cree_par_details', masqueeParDefaut: secondaire.value },
@@ -76,14 +78,34 @@ const textesVides = {
 
 // Mes marchés : un responsable modifie les membres de son affaire
 const membres = useEdition(
-  { creer: async () => ({}) as Affaire, modifier: (id, d) => affairesApi.modifierMembres(id, d.membres), supprimer: async () => {} },
+  { creer: async () => ({}) as Affaire, supprimer: async () => {},
+    modifier: (id, d) => affairesApi.modifierMembres(id, (d.membres_permanents ?? []) as Identifiant[], (d.membres_renfort ?? []) as Identifiant[]) },
   { nom: 'membres' },
   () => {
     tableau.value?.recharger()
     emit('modifie')
   },
 )
-const champsMembres: ChampFormulaire[] = [{ cle: 'membres', libelle: 'Membres', type: 'employes', requis: true, pleineLargeur: true, boutonTous: true }]
+const champsMembres: ChampFormulaire[] = [
+  { cle: 'membres_permanents', libelle: 'Membres permanents', type: 'employes', pleineLargeur: true, boutonTous: true },
+  { cle: 'membres_renfort', libelle: 'Membres renfort', type: 'employes', pleineLargeur: true,
+    aide: 'Un passage permanent <-> renfort est inscrit dans l’historique des membres (et compté dans le Rendement à sa date).' },
+]
+
+// Historique des membres (ajouts, retraits, passages permanent <-> renfort)
+const historiqueOuvert = ref(false)
+const historiqueAffaire = ref<Affaire | null>(null)
+const historique = ref<Awaited<ReturnType<typeof affairesApi.historiqueMembres>> | null>(null)
+async function ouvrirHistorique(affaire: Affaire) {
+  historiqueAffaire.value = affaire
+  historique.value = null
+  historiqueOuvert.value = true
+  try {
+    historique.value = await affairesApi.historiqueMembres(affaire.id)
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
 
 async function supprimer(affaire: Affaire) {
   const ok = await confirmer({
@@ -135,7 +157,9 @@ const champs: ChampFormulaire[] = [
   { cle: 'num_affaire', libelle: "N° d'affaire", type: 'texte', aide: 'Facultatif' },
   { cle: 'nom', libelle: "Nom de l'affaire", type: 'texte', requis: true },
   { cle: 'responsables', libelle: 'Responsables', type: 'employes', requis: true, pleineLargeur: true, configurations: true },
-  { cle: 'membres', libelle: 'Membres', type: 'employes', requis: true, pleineLargeur: true, boutonTous: true },
+  { cle: 'membres_permanents', libelle: 'Membres permanents', type: 'employes', pleineLargeur: true, boutonTous: true },
+  { cle: 'membres_renfort', libelle: 'Membres renfort', type: 'employes', pleineLargeur: true,
+    aide: 'Un passage permanent <-> renfort est inscrit dans l’historique des membres (et compté dans le Rendement à sa date).' },
   { cle: 'pointage_seul', libelle: 'Pointage seulement (pas de feuille)', type: 'case', pleineLargeur: true,
     aide: 'Affaire suivie au pointage sans feuille : les Contrôles de cohérence ne la signalent pas. On peut quand même lui créer une feuille.' },
   { cle: 'agence', libelle: 'Agence', type: 'choix', options: optionsAgences, pleineLargeur: true,
@@ -193,10 +217,15 @@ const auth = useAuthStore()
         <i class="bi bi-rulers" aria-hidden="true" /> Report DT</span>
       <span v-if="!ligne.pointage_seul && !ligne.report_dt" class="texte-leger">—</span>
     </template>
-    <template #cellule-membres="{ ligne }"><UiPersonnes :personnes="ligne.membres_details" /></template>
+    <template #cellule-membres="{ ligne }"><UiPersonnes :personnes="ligne.membres_permanents_details ?? ligne.membres_details" /></template>
+    <template #cellule-membres_renfort="{ ligne }">
+      <UiPersonnes v-if="ligne.membres_renfort_details?.length" :personnes="ligne.membres_renfort_details" />
+      <span v-else class="texte-leger">—</span>
+    </template>
     <template #cellule-cree_par="{ ligne }"><UiEmploye :employe="ligne.cree_par_details" sans-matricule /></template>
     <template #cellule-cree_le="{ ligne }"><span class="nowrap">{{ formatDateHeure(ligne.cree_le) }}</span></template>
     <template #actions-ligne="{ ligne }">
+      <UiBouton variante="fantome" icone="clock-history" petit icone-seule @click.stop="ouvrirHistorique(ligne)">Historique des membres</UiBouton>
       <template v-if="mode === 'gestion'">
         <UiBouton v-if="auth.peut('modifier', 'marches_affaires')" variante="fantome" icone="pencil" petit icone-seule @click="edition.ouvrir(ligne)">Modifier</UiBouton>
         <UiBouton v-if="auth.peut('archiver', 'marches_affaires')" variante="fantome" icone="archive" petit icone-seule @click="edition.supprimer(ligne, ligne.nom)">Archiver</UiBouton>
@@ -240,9 +269,27 @@ const auth = useAuthStore()
     :valeurs-initiales="membres.valeursInitiales.value"
     :enregistrer="membres.enregistrer"
   />
+  <UiModale v-model="historiqueOuvert" :titre="`Historique des membres : ${historiqueAffaire?.nom ?? ''}`" taille="grande">
+    <p v-if="!historique" class="texte-doux">Chargement…</p>
+    <p v-else-if="!historique.length" class="texte-doux">Aucun changement enregistré pour le moment.</p>
+    <ul v-else class="historique-membres">
+      <li v-for="(h, i) in historique" :key="i">
+        <span class="texte-xs texte-doux">{{ new Date(h.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) }} · par {{ h.auteur || '—' }}</span>
+        <span><span class="gras">{{ h.employe }}</span> :
+          <template v-if="h.action === 'Ajouté'">ajouté(e) comme <span class="type">{{ h.nouveau_type }}</span></template>
+          <template v-else-if="h.action === 'Retiré'">retiré(e) (était <span class="type">{{ h.ancien_type }}</span>)</template>
+          <template v-else><span class="type ancien">{{ h.ancien_type }}</span> <i class="bi bi-arrow-right" aria-hidden="true" /> <span class="type">{{ h.nouveau_type }}</span></template>
+        </span>
+      </li>
+    </ul>
+  </UiModale>
 </template>
 
 <style scoped>
 .nowrap { white-space: nowrap; }
+.historique-membres { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.historique-membres li { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: var(--rayon-s); background: var(--surface-douce); font-size: var(--taille-s); }
+.type { font-weight: 700; color: var(--marine); }
+.type.ancien { text-decoration: line-through; color: var(--texte-doux); }
 .temps-tache { color: var(--marine-clair); font-weight: 600; }
 </style>

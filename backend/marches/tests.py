@@ -3,6 +3,8 @@ from django.contrib.auth.models import User
 """Lancer : python manage.py test marches"""
 import json
 
+from datetime import datetime
+
 from django.test import TestCase
 
 from authentification.tests import AuthentifieMixin
@@ -578,3 +580,39 @@ class TableauLivraisonTests(AuthentifieMixin, TestCase):
         self.assertEqual((reglage['couleur_positive'], reglage['couleurs_factures']), ('#FF0000', ['#111111', '#222222']))
         self.assertEqual(self.client.put('/api/marches/tableau-livraison/parametres/', {'couleur_zero': 'vert'}, format='json').status_code, 400)
         self.assertIsNone(ligne['rendement'])                                              # pas de temps pointé
+
+
+class MembresRenfortTests(AuthentifieMixin, TestCase):
+    """Membres permanents / renforts : historique des passages et type à la date du travail."""
+
+    def test_permanents_renforts_et_historique(self):
+        from datetime import date, timedelta
+
+        from marches.membres import TypesALaDate
+        from marches.models import Affaire, HistoriqueMembre
+        self.client.get('/api/auth/moi/')
+        User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        moi = Employe.objects.get(code_barre='PR00001')
+        a = Employe.objects.create(code_barre='PR10', nom='A', prenom='A')
+        b = Employe.objects.create(code_barre='PR11', nom='B', prenom='B')
+        affaire = self.client.post('/api/marches/affaires/', {'nom': 'Affaire', 'responsables': [moi.id],
+                                                              'membres_permanents': [a.id], 'membres_renfort': [b.id]}, format='json').data
+        self.assertEqual(([e['id'] for e in affaire['membres_permanents_details']], affaire['membres_renfort']), ([a.id], [b.id]))
+        self.assertEqual(sorted(e['id'] for e in affaire['membres_details']), sorted([a.id, b.id]))
+        # B passe permanent ; A est retiré
+        self.client.patch(f"/api/marches/affaires/{affaire['id']}/", {'membres_permanents': [b.id], 'membres_renfort': []}, format='json')
+        historique = self.client.get(f"/api/marches/affaires/{affaire['id']}/historique-membres/").data
+        resume = sorted((h['employe'].split('_')[0], h['action'], h['ancien_type'], h['nouveau_type']) for h in historique)
+        self.assertEqual(resume, [('PR10', 'Ajouté', '', 'Permanent'), ('PR10', 'Retiré', 'Permanent', ''),
+                                  ('PR11', 'Ajouté', '', 'Renfort'), ('PR11', 'Changé', 'Renfort', 'Permanent')])
+        # Type à la date : avant le passage, B était renfort ; après, permanent
+        HistoriqueMembre.objects.filter(employe=b, action='CHANGEMENT').update(date=datetime(2026, 6, 1, 12))
+        HistoriqueMembre.objects.filter(employe=b, action='AJOUT').update(date=datetime(2026, 1, 1, 12))
+        types = TypesALaDate([affaire['id']])
+        self.assertEqual((types.type(affaire['id'], b.id, date(2026, 3, 1)), types.type(affaire['id'], b.id, date(2026, 7, 1))),
+                         ('RENFORT', 'PERMANENT'))
+        self.assertEqual(types.type(affaire['id'], b.id, date(2025, 12, 1)), 'PERMANENT')     # pas encore membre
+        # Ancien format (imports, Mes marchés) : les renforts restent renforts
+        self.client.patch(f"/api/marches/affaires/{affaire['id']}/", {'membres_permanents': [], 'membres_renfort': [b.id]}, format='json')
+        self.client.post(f"/api/marches/affaires/{affaire['id']}/membres/", {'membres': [b.id, a.id]}, format='json')
+        self.assertEqual(list(Affaire.objects.get(pk=affaire['id']).membres_renfort.values_list('pk', flat=True)), [b.id])

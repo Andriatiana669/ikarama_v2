@@ -181,6 +181,8 @@ class Affaire(Ordonnable, Horodatage):
                                limit_choices_to={'categorie': 'AGENCE'})
     responsables = models.ManyToManyField(Employe, related_name='affaires_responsable')
     membres = models.ManyToManyField(Employe, related_name='affaires_membre')
+    # Parmi les membres : ceux en renfort (les autres sont permanents) ; changements historisés (HistoriqueMembre)
+    membres_renfort = models.ManyToManyField(Employe, related_name='affaires_renfort', blank=True)
     prestations = models.ManyToManyField(Prestation, through='AffairePrestation', related_name='affaires')
     actif = models.BooleanField(default=True, help_text='Décoché : affaire archivée')
 
@@ -435,4 +437,24 @@ class HistoriqueSharepoint(models.Model):
     class Meta:
         verbose_name = 'Historique Livraison SharePoint'
         verbose_name_plural = 'Historique Livraison SharePoint'
+        ordering = ['-date', '-id']
+
+
+
+class HistoriqueMembre(models.Model):
+    """Membres d'une affaire : ajout, retrait, passage permanent <-> renfort (date, auteur)."""
+    PERMANENT, RENFORT = 'PERMANENT', 'RENFORT'
+    TYPES = [(PERMANENT, 'Permanent'), (RENFORT, 'Renfort')]
+    AJOUT, RETRAIT, CHANGEMENT = 'AJOUT', 'RETRAIT', 'CHANGEMENT'
+    affaire = models.ForeignKey(Affaire, on_delete=models.CASCADE, related_name='historique_membres')
+    employe = models.ForeignKey(Employe, on_delete=models.CASCADE, related_name='historique_membres')
+    action = models.CharField(max_length=10, choices=[(AJOUT, 'Ajouté'), (RETRAIT, 'Retiré'), (CHANGEMENT, 'Changé')])
+    ancien_type = models.CharField(max_length=10, choices=TYPES, blank=True, default='')
+    nouveau_type = models.CharField(max_length=10, choices=TYPES, blank=True, default='')
+    auteur = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    date = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Historique des membres'
+        verbose_name_plural = 'Historique des membres'
         ordering = ['-date', '-id']
