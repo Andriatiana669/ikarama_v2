@@ -99,6 +99,11 @@ const routes: RouteRecordRaw[] = [
     meta: { titre: 'Accueil' },
   },
   {
+    path: '/parametres/messages-livraison',
+    component: () => import('@/views/parametres/MessagesLivraison.vue'),
+    meta: { titre: 'Messages de livraison', section: 'Paramètres', module: 'parametres_messages' },
+  },
+  {
     path: '/parametres/livrable',
     component: () => import('@/views/parametres/Livrable.vue'),
     meta: { titre: 'Livrable', section: 'Paramètres', module: 'parametres_livrable' },

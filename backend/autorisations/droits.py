@@ -59,6 +59,8 @@ MODULES = {
                             'aide': 'L’historique des membres d’une affaire (ajouts, retraits, passages permanent <-> renfort).'},
     'tableau_suivi': {'libelle': 'Tableau de suivi', 'cible': 'affaires', 'actions': ['voir', 'exporter'],
                       'aide': 'Le suivi par projet / commune : statut, avancement, créateur, dernières modifications.'},
+    'parametres_messages': {'libelle': 'Paramètres > Messages de livraison', 'cible': None, 'actions': ['voir', 'modifier'],
+                            'aide': 'Les messages (et leurs seuils) reçus avec des confettis quand un projet est livré.'},
     'parametres_livrable': {'libelle': 'Paramètres > Livrable', 'cible': 'affaires',
                             'actions': ['voir', 'modifier'],
                             'aide': 'Les projets entièrement livrés (verrouillés). « Modifier » = débloquer ou rebloquer un projet.'},

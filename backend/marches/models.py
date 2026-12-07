@@ -458,3 +458,56 @@ class HistoriqueMembre(models.Model):
         verbose_name = 'Historique des membres'
         verbose_name_plural = 'Historique des membres'
         ordering = ['-date', '-id']
+
+
+class ParametresLivrable(models.Model):
+    """Paramètres > Livrable : réglages (une seule ligne, pk=1)."""
+    # Mon temps : projets livrés (verrouillés) affichés grisés, ou masqués
+    afficher_dans_pointage = models.BooleanField('afficher les projets livrés dans le pointage (grisés)', default=True)
+
+    @classmethod
+    def actuels(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class MessageLivraison(models.Model):
+    """Paramètres > Messages de livraison : exemples de messages (un est tiré au hasard dans la catégorie)."""
+    GENERAL, BON, MOYEN, FAIBLE = 'GENERAL', 'BON', 'MOYEN', 'FAIBLE'
+    CATEGORIES = [(GENERAL, 'Pour tout le monde'), (BON, 'Bon rendement'), (MOYEN, 'Rendement moyen'), (FAIBLE, 'Rendement faible')]
+    categorie = models.CharField(max_length=10, choices=CATEGORIES)
+    texte = models.TextField()
+    actif = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = 'Message de livraison'
+        verbose_name_plural = 'Messages de livraison'
+        ordering = ['categorie', 'id']
+
+
+class ParametresMessages(models.Model):
+    """Seuils des catégories (Note de rendement moyenne de la personne sur le projet) ; une seule ligne, pk=1."""
+    actif = models.BooleanField('félicitations activées', default=True)
+    seuil_bon = models.DecimalField(max_digits=4, decimal_places=2, default=4)
+    seuil_moyen = models.DecimalField(max_digits=4, decimal_places=2, default=2.5)
+
+    @classmethod
+    def actuels(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class Felicitation(models.Model):
+    """Projet livré : le message (avec confettis) d'une personne qui a des données dessus, affiché à sa prochaine visite."""
+    projet = models.ForeignKey(Projet, on_delete=models.CASCADE, related_name='felicitations')
+    employe = models.ForeignKey(Employe, on_delete=models.CASCADE, related_name='felicitations')
+    categorie = models.CharField(max_length=10, blank=True, default='')    # BON, MOYEN, FAIBLE ou vide (sans note)
+    note = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
+    message_general = models.TextField(blank=True, default='')
+    message_personnel = models.TextField(blank=True, default='')
+    cree_le = models.DateTimeField(auto_now_add=True)
+    vue_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Félicitation'
+        verbose_name_plural = 'Félicitations'
+        ordering = ['cree_le', 'id']
+        constraints = [models.UniqueConstraint(fields=['projet', 'employe'], name='felicitation_unique')]

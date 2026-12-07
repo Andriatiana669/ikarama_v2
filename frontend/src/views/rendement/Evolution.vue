@@ -1,7 +1,7 @@
 <!--
   Rendement > Evolution (calculs : backend/rendements/analyse.py, evolution()).
   Comme Globale, sans projets / communes, sans filtre de tâches ni camembert des quantités : deux courbes de rendement
-  par date pointée, chacune pour un groupe de tâches défini dans Paramètres > Graphiques, et l'écart en % entre elles.
+  par date de début (des lignes de feuille), chacune pour un groupe de tâches défini dans Paramètres > Graphiques, et l'écart en % entre elles.
 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -161,7 +161,7 @@ async function exporter() {
     <header class="ligne-titre">
       <div>
         <h1>Évolution du rendement</h1>
-        <p class="texte-doux texte-petit">Rendement par date pointée pour deux groupes de tâches, rentabilités de la sélection.</p>
+        <p class="texte-doux texte-petit">Rendement par date de début (des lignes de feuille) pour deux groupes de tâches, rentabilités de la sélection.</p>
       </div>
       <div class="ligne">
         <BoutonSourceDonnees v-if="source.autorise.value" :valeur="source.valeur.value" :autorisees="source.autorisees.value" @choisir="source.choisir" />
@@ -212,7 +212,7 @@ async function exporter() {
           </fieldset>
           <p v-if="nbInversions" class="alerte-inversion texte-xs">
             <i class="bi bi-exclamation-triangle" aria-hidden="true" /> {{ nbInversions }} jour(s) où « {{ donnees?.courbes[1]?.nom }} » passe au-dessus :
-            cliquez une date pour comprendre pourquoi.
+            cliquez une date pour comprendre pourquoi (dates de début des lignes).
           </p>
           <ul v-if="ecarts.length" class="liste-dates">
             <li v-for="e in ecarts" :key="e.i" :class="{ masque: dansTolerance(e.pct, ecart.min, ecart.max), inversion: explicationDe(e.i)?.inversion }">
@@ -266,7 +266,7 @@ async function exporter() {
 
           <section class="carte graphique">
             <header class="titre-carte"><i class="bi bi-graph-up" aria-hidden="true" /> Évolution du rendement
-              <span class="texte-xs texte-doux">({{ unite || '—' }} / j, par date pointée)</span></header>
+              <span class="texte-xs texte-doux">({{ unite || '—' }} / j, par date de début)</span></header>
             <UiEtatVide v-if="unitesDifferentes" icone="rulers" titre="Unités différentes" texte="Cochez une prestation pour tracer les courbes." />
             <UiEtatVide v-else-if="aucuneCourbe" icone="graph-up" titre="Aucun pointage pour cette sélection" />
             <GraphiqueCourbes v-else :dates="donnees.dates" :courbes="courbes" :objectif="objectifCourbes" :unite="unite"
@@ -364,8 +364,8 @@ async function exporter() {
             </tr>
           </tbody>
         </table>
-        <p class="texte-xs texte-doux">La quantité d’une description est répartie sur ses jours au prorata du temps de chaque courbe : un même projet peut donc
-          avoir des quantités différentes d’une courbe à l’autre le même jour. Sur toute la période, la quantité totale est la même dans les deux courbes.</p>
+        <p class="texte-xs texte-doux">Chaque description est placée à la Date de début de sa ligne de feuille, avec tout son temps de la courbe : pour les mêmes
+          descriptions, la courbe qui ajoute du temps reste en dessous. Elle ne passe au-dessus que si elle compte des descriptions sans temps de l’autre courbe.</p>
       </template>
     </UiModale>
   </div>

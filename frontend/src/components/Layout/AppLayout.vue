@@ -4,6 +4,7 @@ import { onBeforeUnmount, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTempsReel } from '@/composables/useTempsReel'
 import { useAuthStore } from '@/store/auth'
+import FenetreFelicitations from '@/components/felicitations/FenetreFelicitations.vue'
 import Footer from './Footer.vue'
 import Navbar from './Navbar.vue'
 import Sidebar from './Sidebar.vue'
@@ -59,6 +60,7 @@ onBeforeUnmount(() => {
       <Footer />
     </div>
   </div>
+  <FenetreFelicitations />
 </template>
 
 <style scoped>

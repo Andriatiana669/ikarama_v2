@@ -575,10 +575,11 @@ def evolution(user, parametres):
     """
     Comme Globale (sans projets / communes), plus deux courbes définies dans Paramètres > Graphiques.
 
-    Courbe = un groupe de tâches. Pour chaque date pointée :
-        rendement = Σ quantité attribuée à la date ÷ Σ temps des tâches de la courbe × heures par jour
-    où la quantité d'une description est répartie sur ses dates au prorata du temps pointé avec ces tâches
-    (employés cochés). Sans unité commune : pas de courbe (on ne mélange pas fiches et pages).
+    Courbe = un groupe de tâches. Chaque description est placée à la DATE DE DÉBUT de sa ligne de feuille, avec tout
+    son temps pointé avec les tâches de la courbe (employés cochés). Pour chaque date de début :
+        rendement = Σ quantités des descriptions de cette date ÷ Σ leur temps de la courbe × heures par jour
+    Une courbe qui ajoute des tâches (ex. production + contrôle) ne passe donc au-dessus que si elle compte des
+    descriptions sans temps de l'autre courbe. Sans unité commune : pas de courbe (on ne mélange pas fiches et pages).
     """
     from .models import ParametresGraphiques
 
@@ -598,8 +599,9 @@ def evolution(user, parametres):
     projets = projets_selectionnes(user, base)
     lignes, _ = lignes_selection([p.id for p in projets], parametres)
     quantite = {l.description_id: l.description.quantite or Decimal(0) for l in lignes}
+    date_debut = {l.description_id: l.date_debut for l in lignes if l.date_debut}   # la date de chaque description
 
-    parts = dates(temps_pointes(parametres, pk__in=list(quantite)))
+    parts = temps_pointes(parametres, pk__in=list(quantite))
     if ids(parametres.get('employes')):
         parts = [p for p in parts if p.pointage.employe_id in ids(parametres['employes'])]
 
@@ -609,13 +611,18 @@ def evolution(user, parametres):
         minutes = defaultdict(int)          # (description, date) -> minutes
         total_description = defaultdict(int)
         for p in filtrer_taches(parts, [t['id'] for t in courbe['taches']]):
+            jour = date_debut.get(p.description_id)
+            if jour is None:
+                continue   # pas de date de début : pas placée sur la courbe
             m = p.minutes_normales + p.minutes_hs
-            minutes[(p.description_id, p.pointage.date)] += m
+            minutes[(p.description_id, jour)] += m
             total_description[p.description_id] += m
         q_date, m_date = defaultdict(Decimal), defaultdict(int)
-        attributions = {}                   # (description, date) -> (quantité attribuée, minutes) : pour expliquer les écarts
+        attributions = {}                   # (description, date) -> (quantité, minutes) : pour expliquer les écarts
         for (description_id, jour), m in minutes.items():
-            q = quantite[description_id] * m / total_description[description_id]
+            if not m:
+                continue
+            q = quantite[description_id]   # une description = une date de début : toute sa quantité
             q_date[jour] += q
             m_date[jour] += m
             attributions[(description_id, jour)] = (q, m)
@@ -635,10 +642,9 @@ def evolution(user, parametres):
 
 def expliquer_ecarts(courbes, liste_dates, h, unite):
     """
-    Pour chaque date, pourquoi les deux courbes diffèrent. Chaque courbe répartit la quantité d'une description sur
-    ses jours au prorata de SON temps : un jour avec beaucoup de temps de la courbe 2 seulement (ex. contrôle, rapide)
-    reçoit une grande part de quantité pour peu d'heures, et la courbe 2 peut passer au-dessus de la courbe 1 ce jour-là
-    (sur toute la période, avec les mêmes descriptions, elle reste en dessous).
+    Pour chaque date de début, pourquoi les deux courbes diffèrent. Chaque description est placée à la date de début
+    de sa ligne, avec tout son temps de la courbe : pour les mêmes descriptions, la courbe qui ajoute du temps reste en
+    dessous ; elle ne passe au-dessus que si elle compte des descriptions sans temps de l'autre courbe.
     """
     from marches.models import Description
     if len(courbes) < 2:
@@ -676,15 +682,11 @@ def expliquer_ecarts(courbes, liste_dates, h, unite):
         if r1 is None or r2 is None:
             explication = (f'Une seule courbe ce jour-là : pas de temps « {c1["nom"] if r1 is None else c2["nom"]} » pointé.')
         elif inversion:
-            explication = (f'« {c2["nom"]} » est au-dessus de « {c1["nom"]} » : elle compte {fmt(heures_plus)} h de plus, mais aussi '
-                           f'{fmt(quantite_plus)} {unite} de plus ce jour-là. Chaque courbe répartit la quantité d’une description sur '
-                           f'ses jours au prorata de son propre temps : un jour avec beaucoup de temps « {c2["nom"]} » seulement '
-                           f'(par exemple du contrôle, plus rapide) reçoit une grande part de quantité pour peu d’heures.')
-            if seulement2['nb']:
-                r_s = rendement(seulement2['q'], seulement2['m'], h)
-                explication += (f' Ce jour-là, {seulement2["nb"]} description(s) n’ont que du temps « {c2["nom"]} » : '
-                                f'{fmt(seulement2["q"])} {unite} attribués pour {fmt(Decimal(seulement2["m"]) / 60)} h'
-                                f'{f" (soit {fmt(r_s)} {unite}/j)" if r_s else ""}.')
+            r_s = rendement(seulement2['q'], seulement2['m'], h)
+            explication = (f'« {c2["nom"]} » est au-dessus de « {c1["nom"]} » : elle compte {seulement2["nb"]} description(s) sans '
+                           f'temps « {c1["nom"]} » ({fmt(seulement2["q"])} {unite} pour {fmt(Decimal(seulement2["m"]) / 60)} h'
+                           f'{f", soit {fmt(r_s)} {unite}/j" if r_s else ""}). Leur quantité ne compte que dans « {c2["nom"]} » : '
+                           f'par exemple des descriptions contrôlées dont la production n’a pas été pointée.')
         else:
             explication = (f'Normal : « {c2["nom"]} » ajoute {fmt(heures_plus)} h pour {fmt(quantite_plus)} {unite} de plus, '
                            f'ce qui fait baisser son rendement.')

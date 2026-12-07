@@ -52,24 +52,25 @@ class FiltreTypeMembreIntegrationTests(TestCase):
 
 
 class EcartsEvolutionTests(TestCase):
-    def test_cas_reel_zup(self):
-        """Le jour signalé : la courbe 2 (prod + contrôle) passe au-dessus de la courbe 1 (prod), et c'est expliqué."""
+    def test_inversion_expliquee(self):
+        """Par date de début : la courbe 2 ne passe au-dessus que par des descriptions sans temps de la courbe 1."""
         from datetime import date
-        from decimal import Decimal
+        from decimal import Decimal as D
 
         from rendements.analyse import expliquer_ecarts
         jour = date(2026, 11, 20)
-        D = Decimal
-        # (description, jour) -> (quantité attribuée, minutes) : ZUP 1-2 = description 1, ZUP 3 = description 2
-        a1 = {(1, jour): (D('980.43'), 90), (2, jour): (D('20634.69'), 1060)}
-        a2 = {(1, jour): (D('980.43') + D('62370.33'), 90 + 480), (2, jour): (D('20634.69') + D('27300.97'), 1060 + 420)}
+        # ZUP 3 (description 2) : production + contrôle ; ZUP 1-2 (description 1) : contrôle seulement
+        a1 = {(2, jour): (D('63765.46'), 2510)}
+        a2 = {(2, jour): (D('63765.46'), 2510 + 420), (1, jour): (D('187110.99'), 720)}
         somme = lambda a: (sum((q for q, _ in a.values()), D(0)), sum(m for _, m in a.values()))
-        q1, m1 = somme(a1)
-        q2, m2 = somme(a2)
+        (q1, m1), (q2, m2) = somme(a1), somme(a2)
         courbes = [({'nom': 'Temps prod'}, {jour: q1}, {jour: m1}, a1), ({'nom': 'Prod + contrôle'}, {jour: q2}, {jour: m2}, a2)]
         ecart = expliquer_ecarts(courbes, [jour], D(8), 'u')['dates'][0]
-        r1, r2 = ecart['courbes'][0]['rendement'], ecart['courbes'][1]['rendement']
-        self.assertAlmostEqual(r1, 9020, delta=5)
-        self.assertAlmostEqual(r2, 26055, delta=5)
         self.assertTrue(ecart['inversion'])
-        self.assertIn('au prorata de son propre temps', ecart['explication'])
+        self.assertEqual(ecart['seulement_courbe2']['nb'], 1)
+        self.assertIn('sans temps « Temps prod »', ecart['explication'])
+        # Mêmes descriptions : la courbe 2 reste en dessous
+        a2b = {(2, jour): (D('63765.46'), 2510 + 420)}
+        q2b, m2b = somme(a2b)
+        courbes = [courbes[0], ({'nom': 'Prod + contrôle'}, {jour: q2b}, {jour: m2b}, a2b)]
+        self.assertFalse(expliquer_ecarts(courbes, [jour], D(8), 'u')['dates'][0]['inversion'])

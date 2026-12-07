@@ -4,6 +4,7 @@
     verrouillé : plus de pointage ni de saisie dans ses lignes de feuille. Cette page seule débloque ou rebloque.
 -->
 <script setup lang="ts">
+import { useAuthStore } from '@/store/auth'
 import { onMounted, ref } from 'vue'
 import { livrablesApi } from '@/api'
 import { sourceLocale } from '@/composables/sourceLocale'
@@ -17,6 +18,28 @@ import UiBouton from '@/components/ui/UiBouton.vue'
 import UiModale from '@/components/ui/UiModale.vue'
 
 const toast = useToast()
+const auth = useAuthStore()
+// Réglage : projets livrés visibles (grisés) ou masqués dans le pointage
+const afficherDansPointage = ref(true)
+const enregistrementReglage = ref(false)
+onMounted(async () => {
+  try {
+    afficherDansPointage.value = (await livrablesApi.parametres()).afficher_dans_pointage
+  } catch {
+    // réglage par défaut
+  }
+})
+async function changerAffichage(valeur: boolean) {
+  enregistrementReglage.value = true
+  try {
+    afficherDansPointage.value = (await livrablesApi.enregistrerParametres({ afficher_dans_pointage: valeur })).afficher_dans_pointage
+    toast.succes(valeur ? 'Projets livrés visibles (grisés) dans le pointage' : 'Projets livrés masqués dans le pointage')
+  } catch (e) {
+    toast.erreur(e)
+  } finally {
+    enregistrementReglage.value = false
+  }
+}
 const tableau = ref<{ recharger: () => void } | null>(null)
 const journal = ref<Awaited<ReturnType<typeof livrablesApi.journal>>>([])
 async function chargerJournal() {
@@ -89,6 +112,16 @@ const dateCourte = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)
     <EnTetePage titre="Livrable"
       description="Un projet / une commune entièrement livré (toutes ses lignes au statut qui « active la note de rendement ») est verrouillé : plus de pointage, plus de saisie dans ses lignes de feuille. Seule cette page le débloque ou le rebloque." />
 
+    <section class="carte carte-corps reglage-pointage">
+      <label class="interrupteur-ligne">
+        <input type="checkbox" role="switch" :checked="afficherDansPointage" :disabled="!auth.peut('modifier', 'parametres_livrable') || enregistrementReglage"
+          @change="changerAffichage(($event.target as HTMLInputElement).checked)" />
+        <span class="interrupteur" aria-hidden="true" />
+        <span><span class="gras">Afficher les projets livrés dans le pointage</span>
+          <span class="texte-xs texte-doux">{{ afficherDansPointage ? 'Visibles et grisés (« Livré : verrouillé ») dans Mon temps.' : 'Masqués : ils n’apparaissent plus dans Mon temps.' }}</span></span>
+      </label>
+    </section>
+
     <TableauDonnees ref="tableau" titre="Projets livrés" icone="box-seam" cle-stockage="parametres-livrable" :source="source"
       :colonnes="colonnes" :filtres="filtres" :taille-page="25" :cliquable="false" placeholder-recherche="Projet, affaire, prestation"
       vide-titre="Aucun projet livré" vide-texte="Un projet apparaît ici quand toutes ses lignes de feuille sont au statut qui active la note de rendement.">
@@ -133,6 +166,16 @@ const dateCourte = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)
 </template>
 
 <style scoped>
+.reglage-pointage { padding: var(--e3) var(--e4); }
+.interrupteur-ligne { display: flex; align-items: center; gap: var(--e3); cursor: pointer; }
+.interrupteur-ligne > span:last-child { display: flex; flex-direction: column; }
+.interrupteur-ligne input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.interrupteur { position: relative; flex: none; width: 42px; height: 24px; border-radius: 999px; background: var(--bordure-forte); transition: background 0.2s; }
+.interrupteur::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+.interrupteur-ligne input:checked + .interrupteur { background: var(--succes); }
+.interrupteur-ligne input:checked + .interrupteur::after { transform: translateX(18px); }
+.interrupteur-ligne input:focus-visible + .interrupteur { outline: 2px solid var(--marine-clair); outline-offset: 2px; }
+.interrupteur-ligne input:disabled + .interrupteur { opacity: 0.5; }
 .barre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3); padding: var(--e3); }
 .recherche { flex: 1; max-width: 480px; }
 .bascule { display: inline-flex; height: 36px; border: 1px solid var(--bordure-forte); border-radius: var(--rayon); overflow: hidden; }

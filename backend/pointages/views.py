@@ -284,10 +284,14 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
         quantite_modifiable = peut_sur(request.user, 'pointages_quantite', 'modifier', affaire)
         from marches.livrable import projets_verrouilles
         verrouilles = projets_verrouilles(Projet.objects.filter(affaire=affaire))
+        from marches.models import ParametresLivrable
+        masquer_livres = not ParametresLivrable.actuels().afficher_dans_pointage   # Paramètres > Livrable
         projets = (Projet.objects.filter(affaire=affaire).select_related('prestation').order_by('ordre', 'id')
                    .prefetch_related(Prefetch('descriptions', queryset=Description.objects.order_by('ordre', 'id'))))
         par_prestation = {}
         for projet in projets:
+            if masquer_livres and projet.pk in verrouilles:
+                continue   # projet livré, masqué du pointage (Paramètres > Livrable)
             descriptions_projet = list(projet.descriptions.all())
             par_prestation.setdefault(projet.prestation_id, []).append({
                 'id': projet.id, 'nom': projet.nom,

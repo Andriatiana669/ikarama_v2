@@ -93,6 +93,9 @@ export const livrablesApi = {
   lister: async (params: { recherche?: string; etat?: string }): Promise<ProjetLivre[]> => (await apiClient.get('/marches/livrables/', { params })).data,
   debloquer: async (id: Identifiant, motif: string) => (await apiClient.post(`/marches/livrables/${id}/debloquer/`, { motif })).data,
   rebloquer: async (id: Identifiant) => (await apiClient.post(`/marches/livrables/${id}/rebloquer/`)).data,
+  /** Projets livrés : affichés (grisés) dans le pointage, ou masqués */
+  parametres: async (): Promise<{ afficher_dans_pointage: boolean }> => (await apiClient.get('/marches/livrables/parametres/')).data,
+  enregistrerParametres: async (d: { afficher_dans_pointage: boolean }) => (await apiClient.put('/marches/livrables/parametres/', d)).data,
   exporter: async (colonnes: { cle: string; libelle: string }[], nom: string) => {
     const { data } = await apiClient.get('/marches/livrables/exporter/', { params: { colonnes: JSON.stringify(colonnes) }, responseType: 'blob' })
     telecharger(data, `${nom}.xlsx`)
@@ -169,4 +172,24 @@ export const tableauSuiviApi = {
     const { data } = await apiClient.get('/marches/tableau-suivi/exporter/', { params: { colonnes: JSON.stringify(colonnes) }, responseType: 'blob' })
     telecharger(data, `${nom}.xlsx`)
   },
+}
+
+// Félicitations de livraison (message + confettis) et Paramètres > Messages de livraison
+export interface Felicitation { id: number; projet: string; affaire: string; prestation: string; categorie: string; note: number | null
+  message_general: string; message_personnel: string; date: string }
+export interface MessageLivraison { id: number; categorie: 'GENERAL' | 'BON' | 'MOYEN' | 'FAIBLE'; texte: string; actif: boolean }
+export const felicitationsApi = {
+  miennes: async (): Promise<Felicitation[]> => (await apiClient.get('/marches/felicitations/')).data,
+  vue: async (id: number) => {
+    await apiClient.post(`/marches/felicitations/${id}/vue/`)
+  },
+  messages: async (): Promise<MessageLivraison[]> => (await apiClient.get('/marches/messages-livraison/')).data,
+  ajouter: async (categorie: string, texte: string): Promise<MessageLivraison> => (await apiClient.post('/marches/messages-livraison/', { categorie, texte })).data,
+  modifier: async (id: number, d: Partial<MessageLivraison>): Promise<MessageLivraison> => (await apiClient.patch(`/marches/messages-livraison/${id}/`, d)).data,
+  supprimer: async (id: number) => {
+    await apiClient.delete(`/marches/messages-livraison/${id}/`)
+  },
+  parametres: async (): Promise<{ actif: boolean; seuil_bon: number; seuil_moyen: number }> => (await apiClient.get('/marches/messages-livraison/parametres/')).data,
+  enregistrerParametres: async (d: { actif?: boolean; seuil_bon?: number; seuil_moyen?: number }) =>
+    (await apiClient.put('/marches/messages-livraison/parametres/', d)).data,
 }

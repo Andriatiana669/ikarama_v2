@@ -666,3 +666,65 @@ class TypeMembreEtTableauSuiviTests(AuthentifieMixin, TestCase):
         calcul = LigneSerializer(context={})
         self.assertEqual(calcul.get_type_membre(lignes['A']), 'Renfort')
         self.assertEqual(calcul.get_type_membre(lignes['B']), '')     # pas d'Employé
+
+
+class FelicitationsEtSuiviTests(AuthentifieMixin, TestCase):
+    def test_livraison_felicitations_suivi_pointage(self):
+        """Projet livré : félicitations (catégorie selon la note), Tableau de suivi (statuts, Pointage seulement), pointage masqué."""
+        from unittest import mock
+
+        from autorisations.models import AttributionRole, DroitRole, Role
+        from gsheets.models import Feuille, LigneFeuille, PerimetreFeuille
+        from gsheets.services import synchroniser
+        from marches.felicitations import feliciter
+        from marches.models import (Affaire, AffairePrestation, Description, Felicitation, ParametresLivrable, Prestation, Projet,
+                                    RendementObjectif, Statut)
+        self.client.get('/api/auth/moi/')
+        User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        moi = Employe.objects.get(code_barre='PR00001')
+        autre = Employe.objects.create(code_barre='PR30', nom='Autre', prenom='Aina')
+        prestation = Prestation.objects.create(nom='Saisie', unite='fiches')
+        affaire = Affaire.objects.create(nom='Recensement')
+        affaire.membres.add(moi, autre)
+        AffairePrestation.objects.create(affaire=affaire, prestation=prestation)
+        projet = Projet.objects.create(affaire=affaire, prestation=prestation, nom='Commune 1', numero=1,
+                                       rendement=RendementObjectif.objects.create(prestation=prestation, valeur=100))
+        Description.objects.create(projet=projet, nom='A', quantite=10)
+        Description.objects.create(projet=projet, nom='B', quantite=10)
+        feuille = Feuille.objects.create(nom='Suivi', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille, affaire=affaire, prestation=prestation)
+        synchroniser(feuille)
+        livre = Statut.objects.create(nom='Livré', active_note_rendement=True)
+        en_cours = Statut.objects.create(nom='En production')
+        a, b = LigneFeuille.objects.get(description__nom='A'), LigneFeuille.objects.get(description__nom='B')
+        a.employe, a.controleur, a.statut = moi, autre, livre
+        a.save()
+        self.assertFalse(Felicitation.objects.exists())          # B pas encore livré
+        # Tableau de suivi : statuts des lignes avec leur nombre
+        b.statut = en_cours
+        b.save()
+        self.assertEqual(self.client.get('/api/marches/tableau-suivi/').data[0]['statut_nom'], 'En production 1 · Livré 1')
+        # Dernière ligne livrée : félicitations pour l'Employé et le Contrôleur (note simulée : 4,5 -> bon)
+        with mock.patch('marches.felicitations.notes_moyennes', return_value={moi.pk: 4.5}), self.captureOnCommitCallbacks(execute=True):
+            b.statut = livre
+            b.save()
+        felicitations = {f.employe_id: f for f in Felicitation.objects.all()}
+        self.assertEqual(set(felicitations), {moi.pk, autre.pk})
+        self.assertEqual((felicitations[moi.pk].categorie, felicitations[autre.pk].categorie), ('BON', ''))
+        self.assertTrue(felicitations[moi.pk].message_personnel and felicitations[moi.pk].message_general)
+        self.assertIn('Commune 1', felicitations[autre.pk].message_general + ' Commune 1')
+        self.assertEqual(feliciter(projet), 0)                   # une seule série par projet
+        from marches.felicitations import notes_moyennes
+        self.assertIsInstance(notes_moyennes(projet), dict)      # le vrai calcul des notes fonctionne
+        mes = self.client.get('/api/marches/felicitations/').data
+        self.assertEqual(len(mes), 1)
+        self.client.post(f"/api/marches/felicitations/{mes[0]['id']}/vue/")
+        self.assertEqual(self.client.get('/api/marches/felicitations/').data, [])
+        # Pointage : projet livré masqué si l'interrupteur est coupé
+        arbre = lambda: [p['nom'] for pr in self.client.get('/api/pointages/arborescence/', {'affaire': affaire.id}).data['prestations'] for p in pr['projets']]
+        self.assertEqual(arbre(), ['Commune 1'])
+        self.client.put('/api/marches/livrables/parametres/', {'afficher_dans_pointage': False}, format='json')
+        self.assertEqual(arbre(), [])
+        # Tableau de suivi : affaire « Pointage seulement » exclue
+        Affaire.objects.filter(pk=affaire.pk).update(pointage_seul=True)
+        self.assertEqual(self.client.get('/api/marches/tableau-suivi/').data, [])

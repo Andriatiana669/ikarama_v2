@@ -140,17 +140,26 @@ Rendement objectif / j, Rendement prod, Temps de contrôle, Note de qualité ; p
 - Dans les **feuilles**, la colonne **Type de membre** (décochée par défaut dans « Colonnes ») donne le type de
   l'Employé sur l'affaire à la date de début de la ligne ; dans **Mon temps** et le **Suivi**, celui de la personne à
   la date du pointage.
-- **Tableau de suivi** (droit « Tableau de suivi ») : une ligne par projet / commune des affaires en cours — Num et Nom
-  affaire, Prestation, Projet / Commune, nombre de **Descriptions**, **Statut**, **Avancement** (moyenne de ses lignes
-  de feuille), **Créé par** et **Dernière modification** (la plus récente de ses lignes ; les autres au survol).
+- **Tableau de suivi** (droit « Tableau de suivi ») : une ligne par projet / commune des affaires en cours (sauf
+  « Pointage seulement ») — Num et Nom affaire, Prestation, Projet / Commune, nombre de **Descriptions**, **Statut**
+  (les statuts de ses lignes avec leur nombre, filtre par statut), **Avancement** (moyenne de ses lignes de feuille),
+  **Date de livraison initiale**, **Date de livraison**, **Créé par** et **Dernière modification**.
 
 ## Évolution : comprendre l'écart entre les deux courbes
 
-Chaque courbe répartit la quantité d'une description sur ses jours **au prorata de son propre temps**. Sur toute la
-période, une courbe qui ajoute du temps (ex. production + contrôle) reste en dessous de l'autre ; mais **un jour donné**,
-elle peut passer au-dessus : un jour avec beaucoup de temps de contrôle (rapide) reçoit une grande part de quantité pour
-peu d'heures. Dans le panneau « Écart entre les courbes », ces jours sont signalés (flèche orange) ; **cliquez une date**
-pour voir l'explication, la quantité et les heures de chaque courbe, et le détail par projet / commune.
+Chaque description est placée à la **Date de début** de sa ligne de feuille, avec tout son temps de la courbe. Pour
+les mêmes descriptions, une courbe qui ajoute du temps (ex. production + contrôle) reste donc en dessous de l'autre ;
+elle ne passe au-dessus que si elle compte des descriptions **sans temps de l'autre courbe** (par exemple contrôlées
+sans production pointée). Ces dates sont signalées (flèche orange) dans le panneau « Écart entre les courbes » ;
+**cliquez une date** pour voir l'explication, la quantité et les heures de chaque courbe, et le détail par projet.
+
+## Félicitations de livraison
+
+Quand un projet / une commune devient **livré**, chaque personne qui a des données dessus (Employé, Contrôleur,
+Employé reprise de ses lignes, et toute personne qui a pointé dessus) reçoit une notification et, à sa visite suivante,
+une fenêtre avec **confettis** : un message pour tout le monde, puis un message personnel selon sa **note de rendement
+moyenne** sur le projet (bon, moyen, faible). Les messages et les seuils se règlent dans **Paramètres > Messages de
+livraison** ; un message est tiré au hasard dans la catégorie.
 
 ## Le Rendement : permanents et renforts
 
