@@ -133,6 +133,17 @@ chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendem
 Les exports Excel écrivent les colonnes numériques en **nombres** (feuilles : Quantité, Temps Estimatif, Temps de prod,
 Rendement objectif / j, Rendement prod, Temps de contrôle, Note de qualité ; pointages : temps en heures).
 
+## Type de membre et Tableau de suivi
+
+- **Marchés > Type de membre** (droit « Marchés > Type de membre ») : choisissez une affaire pour voir ses membres
+  actuels (permanents, renforts) et tout l'historique (ajouts, retraits, passages), avec la date et l'auteur ; export Excel.
+- Dans les **feuilles**, la colonne **Type de membre** (décochée par défaut dans « Colonnes ») donne le type de
+  l'Employé sur l'affaire à la date de début de la ligne ; dans **Mon temps** et le **Suivi**, celui de la personne à
+  la date du pointage.
+- **Tableau de suivi** (droit « Tableau de suivi ») : une ligne par projet / commune des affaires en cours — Num et Nom
+  affaire, Prestation, Projet / Commune, nombre de **Descriptions**, **Statut**, **Avancement** (moyenne de ses lignes
+  de feuille), **Créé par** et **Dernière modification** (la plus récente de ses lignes ; les autres au survol).
+
 ## Le Rendement : permanents et renforts
 
 Dans Globale, Évolution, Analyse, Réel vs Objectif et Évaluation Employé, la liste **Type de membre** (Permanent,

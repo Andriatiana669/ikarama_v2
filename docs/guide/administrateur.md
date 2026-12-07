@@ -71,6 +71,9 @@ superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livr
 Tous ces tableaux, comme celui de Paramètres > Livrable, utilisent le composant des feuilles (pagination, filtres,
 colonnes, recherche, export).
 
+**Marchés > Type de membre** et **Tableau de suivi** : aucun droit de base ; à donner par un rôle (Voir, Exporter,
+périmètre d'affaires). Le superadmin y a accès.
+
 **Rendement > Notes** : chacun voit et exporte ses propres notes ; celles des autres seulement par un rôle (module
 « Rendement > Notes », périmètre de personnes).
 

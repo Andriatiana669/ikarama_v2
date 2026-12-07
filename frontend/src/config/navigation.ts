@@ -47,6 +47,7 @@ export const NAVIGATION: EntreeMenu[] = [
       { libelle: 'Mes marchés', icone: 'person-workspace', route: '/marches/mes-marches' },
       { libelle: 'Archives', icone: 'archive', route: '/marches/archives', module: 'marches_archives' },
       { libelle: 'Durée estimatif', icone: 'hourglass-split', route: '/marches/duree-estimative', module: 'marches_duree' },
+      { libelle: 'Type de membre', icone: 'people', route: '/marches/type-de-membre', module: 'marches_type_membre' },
     ],
   },
   {
@@ -62,6 +63,7 @@ export const NAVIGATION: EntreeMenu[] = [
       { libelle: 'Notes', icone: 'award', route: '/rendement/notes', module: 'rendement_notes' },
     ],
   },
+  { libelle: 'Tableau de suivi', icone: 'clipboard-data', route: '/tableau-de-suivi', module: 'tableau_suivi' },
   { libelle: 'Planning Projet', icone: 'calendar-week', route: '/planning-projet', module: 'planning_projet' },
   { libelle: 'Affichage Everwin', icone: 'display', route: '/affichage-everwin', module: 'affichage_everwin' },
   {

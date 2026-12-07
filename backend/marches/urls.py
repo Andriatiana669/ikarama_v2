@@ -5,6 +5,8 @@ from rest_framework.routers import SimpleRouter
 from . import views
 from .configurations import ConfigurationResponsablesViewSet
 from .duree import DureeEstimativeView, ExportDureeEstimativeView
+from .suivi_membres import AffairesTypeMembreView, ExportTypeMembreView, TypeMembreView
+from .tableau_suivi import ExportTableauSuiviView, TableauSuiviView
 from .livrable import BasculerLivrableView, ExportLivrablesView, JournalLivrableView, LivrablesView
 from .tableau_livraison import (MODULES as TABLEAUX_LIVRAISON, AgencesView, DonneesView, DonneeView, ExportTableauLivraisonView,
                                 HistoriqueSharepointView, ModifierSharepointView, ParametresTableauLivraisonView,
@@ -22,6 +24,11 @@ router.register('configurations-responsables', ConfigurationResponsablesViewSet,
 urlpatterns = [
     path('duree-estimative/', DureeEstimativeView.as_view(), name='duree-estimative'),
     path('livrables/', LivrablesView.as_view(), name='livrables'),
+    path('type-membre/', TypeMembreView.as_view(), name='type-membre'),
+    path('type-membre/affaires/', AffairesTypeMembreView.as_view(), name='type-membre-affaires'),
+    path('type-membre/exporter/', ExportTypeMembreView.as_view(), name='type-membre-exporter'),
+    path('tableau-suivi/', TableauSuiviView.as_view(), name='tableau-suivi'),
+    path('tableau-suivi/exporter/', ExportTableauSuiviView.as_view(), name='tableau-suivi-exporter'),
     path('tableau-livraison/types-paiement/<int:pk>/', TypePaiementView.as_view(), name='type-paiement'),
     *[path(f'tableau-livraison/{t}/<int:pk>/', ModifierSharepointView.as_view(tableau=t), name=f'{t}-modifier')
       for t in TABLEAUX_LIVRAISON if t.startswith('sharepoint-')],

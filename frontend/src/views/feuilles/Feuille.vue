@@ -7,6 +7,7 @@
   quelqu'un d'autre est en train de modifier est entourée de rouge avec son nom.
 -->
 <script setup lang="ts">
+import { useTypeMembre } from '@/composables/useTypeMembre'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { feuillesApi, lignesFeuilleApi, statutsFeuilleApi } from '@/api'
@@ -64,6 +65,7 @@ onMounted(async () => {
 // ------------------------------------------------------------------
 const modifiees = reactive<Record<number, LigneFeuille>>({})
 const ligneA = (l: LigneFeuille) => modifiees[l.id] ?? l
+const typeMembre = useTypeMembre()
 const tableau = ref<{ recharger: () => void } | null>(null)
 
 /** Valeurs que je vois avant de modifier : le serveur refuse si quelqu'un les a changées entre-temps */
@@ -184,6 +186,8 @@ const nombreOuVide = (v: string) => (v === '' ? null : v.replace(',', '.'))
 const colonnes = computed<Colonne[]>(() => [
   { cle: 'numero', libelle: 'ID', triable: true, largeur: '52px' },
   { cle: 'employe', libelle: 'Employé', cleExport: 'employe_details.identifiant' },
+  // Permanent / Renfort de l'Employé sur l'affaire, à la date de début (décochée par défaut)
+  { cle: 'type_membre', libelle: 'Type de membre', masqueeParDefaut: true },
   { cle: 'marche.num_affaire', libelle: 'Num affaire' },
   { cle: 'marche.nom_affaire', libelle: 'Nom affaire' },
   { cle: 'marche.prestation', libelle: 'Prestation' },
@@ -400,6 +404,13 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
               @enregistrer="(v) => enregistrer(ligne, { nb_reprises: Number(v) || 0 })" />
           </ZoneCellule>
         </template>
+        <template #cellule-type_membre="{ ligne }">
+          <span v-if="(ligne as { type_membre?: string }).type_membre" class="type-membre"
+            :style="{ borderColor: typeMembre.couleur((ligne as { type_membre?: string }).type_membre === 'Renfort' ? 'RENFORT' : 'PERMANENT'),
+                      color: typeMembre.couleur((ligne as { type_membre?: string }).type_membre === 'Renfort' ? 'RENFORT' : 'PERMANENT') }">
+            {{ (ligne as { type_membre?: string }).type_membre }}</span>
+          <span v-else class="texte-leger">—</span>
+        </template>
         <template #cellule-employe_reprise="{ ligne }">
           <ZoneCellule :occupant="occupant(ligne, 'employe_reprise')">
             <CellulePersonne libelle="Employé reprise" :valeur="ligneA(ligne).employe_reprise_details" :options="optionsPersonnes(ligne)"
@@ -459,6 +470,7 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
 </template>
 
 <style scoped>
+.type-membre { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--taille-xs); font-weight: 700; white-space: nowrap; }
 .cadenas-livre { margin-left: 2px; color: var(--marine); font-size: 0.75rem; }
 .page-large { max-width: none; }
 .infos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--e3); margin-bottom: var(--e4); align-items: start; }

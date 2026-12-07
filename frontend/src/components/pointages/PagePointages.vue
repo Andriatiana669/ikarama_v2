@@ -6,6 +6,7 @@
   automatiquement dans les feuilles selon le type de la tâche.
 -->
 <script setup lang="ts">
+import { useTypeMembre } from '@/composables/useTypeMembre'
 import { computed, onMounted, ref } from 'vue'
 import { pointagesApi, suiviPointagesApi, utilisateursApi } from '@/api'
 import { useColonnes } from '@/composables/useColonnes'
@@ -87,6 +88,7 @@ onMounted(async () => {
 const pole = computed(() => auth.employe?.postes?.[0]?.pole || '—')
 const nomComplet = computed(() => (auth.employe ? `${auth.employe.nom.toUpperCase()} ${auth.employe.prenom}` : auth.nomAffiche))
 
+const typeMembre = useTypeMembre()
 // Colonnes (bouton « Colonnes »)
 const colonnes: Colonne[] = [
   { cle: 'employe', libelle: 'Employé', cleExport: 'employe_details.identifiant' },
@@ -96,6 +98,8 @@ const colonnes: Colonne[] = [
   { cle: 'minutes_normales', libelle: 'H_Durée', cleExport: 'heures_normales', nombre: true },
   { cle: 'minutes_hs', libelle: 'HS', cleExport: 'heures_hs', nombre: true },
   { cle: 'pause', libelle: 'Pause' },
+  // Permanent / Renfort sur l'affaire, à la date du pointage
+  { cle: 'type_membre', libelle: 'Type de membre' },
   { cle: 'num_affaire', libelle: 'Num affaire', cleExport: 'marche.num_affaire' },
   { cle: 'nom_affaire', libelle: 'Nom affaire', cleExport: 'marche.nom_affaire' },
   { cle: 'prestation', libelle: 'Prestation', cleExport: 'marche.prestation' },
@@ -269,6 +273,13 @@ const totalMinutes = computed(() => (resume.value ? resume.value.minutes_normale
               <td v-if="visible('minutes_normales')" class="gras">{{ formatHeures(p.minutes_normales) }}</td>
               <td v-if="visible('minutes_hs')"><span :class="{ hs: p.minutes_hs }">{{ p.minutes_hs ? formatHeures(p.minutes_hs) : '—' }}</span></td>
               <td v-if="visible('pause')"><span v-if="p.pause" class="badge" title="Pause d'une heure retirée">−1 h</span><span v-else class="texte-doux">—</span></td>
+              <td v-if="visible('type_membre')">
+                <span v-if="(p as { type_membre?: string }).type_membre" class="type-membre"
+                  :style="{ borderColor: typeMembre.couleur((p as { type_membre?: string }).type_membre === 'Renfort' ? 'RENFORT' : 'PERMANENT'),
+                            color: typeMembre.couleur((p as { type_membre?: string }).type_membre === 'Renfort' ? 'RENFORT' : 'PERMANENT') }">
+                  {{ (p as { type_membre?: string }).type_membre }}</span>
+                <span v-else class="texte-doux">—</span>
+              </td>
               <td v-if="visible('num_affaire')">{{ p.marche.num_affaire || '—' }}</td>
               <td v-if="visible('nom_affaire')">{{ p.marche.nom_affaire }}</td>
               <td v-if="visible('prestation')">{{ p.marche.prestation }}</td>
@@ -322,6 +333,7 @@ const totalMinutes = computed(() => (resume.value ? resume.value.minutes_normale
 </template>
 
 <style scoped>
+.type-membre { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--taille-xs); font-weight: 700; white-space: nowrap; }
 .verrou-livre { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--marine-pale); color: var(--marine); font-size: var(--taille-xs); font-weight: 700; white-space: nowrap; }
 .page-large { max-width: none; }
 .fil { display: flex; align-items: center; gap: var(--e2); font-size: var(--taille-l); }

@@ -147,3 +147,26 @@ export const tableauLivraisonApi = {
 
 /** Les agences (Tableau Livraison > Données) pour le formulaire d'affaire : lisible par tous */
 export const agencesApi = async (): Promise<{ id: number; valeur: string }[]> => (await apiClient.get('/marches/agences/')).data
+
+// Marchés > Type de membre : historique des membres d'une affaire
+export interface HistoriqueTypeMembre { date: string; employe: string; employe_id: number; nom_affiche: string; action: string; code_action: string
+  ancien_type: string; nouveau_type: string; auteur: string }
+export const typeMembreApi = {
+  affaires: async (): Promise<{ id: number; nom: string; actif: boolean }[]> => (await apiClient.get('/marches/type-membre/affaires/')).data,
+  lire: async (affaire: Identifiant): Promise<{ affaire: { id: number; nom: string; actif: boolean }; permanents: import('@/types').EmployeResume[]
+    renforts: import('@/types').EmployeResume[]; historique: HistoriqueTypeMembre[] }> =>
+    (await apiClient.get('/marches/type-membre/', { params: { affaire } })).data,
+  exporter: async (affaire: Identifiant, nom: string) => {
+    const { data } = await apiClient.get('/marches/type-membre/exporter/', { params: { affaire }, responseType: 'blob' })
+    telecharger(data, `Type de membre - ${nom}.xlsx`)
+  },
+}
+
+// Tableau de suivi : une ligne par projet / commune
+export const tableauSuiviApi = {
+  lister: async (): Promise<(Record<string, unknown> & { id: number })[]> => (await apiClient.get('/marches/tableau-suivi/')).data,
+  exporter: async (colonnes: { cle: string; libelle: string }[], nom: string) => {
+    const { data } = await apiClient.get('/marches/tableau-suivi/exporter/', { params: { colonnes: JSON.stringify(colonnes) }, responseType: 'blob' })
+    telecharger(data, `${nom}.xlsx`)
+  },
+}

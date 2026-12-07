@@ -74,6 +74,16 @@ const routes: RouteRecordRaw[] = [
     meta: { titre: 'Données', section: 'Tableau Livraison', module: 'tableau_livraison_donnees', moduleParent: 'tableau_livraison', onglet: 'donnees' },
   },
   {
+    path: '/tableau-de-suivi',
+    component: () => import('@/views/suivi/TableauSuivi.vue'),
+    meta: { titre: 'Tableau de suivi', module: 'tableau_suivi' },
+  },
+  {
+    path: '/marches/type-de-membre',
+    component: () => import('@/views/marches/TypeMembre.vue'),
+    meta: { titre: 'Type de membre', section: 'Marchés', module: 'marches_type_membre' },
+  },
+  {
     path: '/planning-projet',
     component: () => import('@/views/planning/PlanningProjet.vue'),
     meta: { titre: 'Planning Projet', module: 'planning_projet' },

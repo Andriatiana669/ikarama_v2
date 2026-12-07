@@ -44,6 +44,8 @@ class PointageSerializer(serializers.ModelSerializer):
     date_courte = serializers.SerializerMethodField()
     heures_normales = serializers.SerializerMethodField()
     heures_hs = serializers.SerializerMethodField()
+    # Type de membre (Permanent / Renfort) de la personne sur l'affaire, à la date du pointage
+    type_membre = serializers.SerializerMethodField()
     # {"<id description>": "6500"} : nouvelles quantités (Pointages > Quantité des descriptions), facultatif
     quantites = serializers.DictField(child=serializers.CharField(allow_blank=True), write_only=True, required=False)
     # Affaires Report DT : {"<id description>": "12.5"} quantités linéaires (la Quantité en est calculée)
@@ -52,7 +54,7 @@ class PointageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Pointage
         fields = ['id', 'employe', 'employe_details', 'date', 'heure_debut', 'heure_fin', 'pause', 'tache', 'tache_details',
-                  'date_courte', 'heures_normales', 'heures_hs', 'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
+                  'date_courte', 'heures_normales', 'heures_hs', 'type_membre', 'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
         read_only_fields = ['employe', 'minutes_normales', 'minutes_hs']
 
     def _parts(self, obj):
@@ -65,6 +67,14 @@ class PointageSerializer(serializers.ModelSerializer):
             'minutes': p.minutes_normales + p.minutes_hs,
             'feuille': p.ligne.feuille.nom if p.ligne else None, 'numero_ligne': p.ligne.numero if p.ligne else None,
         } for p in self._parts(obj)]
+
+    def get_type_membre(self, obj):
+        from gsheets.serializers import type_membre_contexte
+        projet = obj.projet
+        if projet is None:
+            parts = self._parts(obj)
+            projet = parts[0].description.projet if parts else None
+        return type_membre_contexte(self.context, projet.affaire_id if projet else None, obj.employe_id, obj.date)
 
     def get_heures_normales(self, obj):
         return round((obj.minutes_normales or 0) / 60, 2)

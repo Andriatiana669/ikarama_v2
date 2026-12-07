@@ -616,3 +616,53 @@ class MembresRenfortTests(AuthentifieMixin, TestCase):
         self.client.patch(f"/api/marches/affaires/{affaire['id']}/", {'membres_permanents': [], 'membres_renfort': [b.id]}, format='json')
         self.client.post(f"/api/marches/affaires/{affaire['id']}/membres/", {'membres': [b.id, a.id]}, format='json')
         self.assertEqual(list(Affaire.objects.get(pk=affaire['id']).membres_renfort.values_list('pk', flat=True)), [b.id])
+
+
+class TypeMembreEtTableauSuiviTests(AuthentifieMixin, TestCase):
+    def test_onglets(self):
+        from datetime import date
+
+        from autorisations.models import AttributionRole, DroitRole, Role
+        from gsheets.models import Feuille, LigneFeuille, PerimetreFeuille
+        from gsheets.services import synchroniser
+        from marches.models import Affaire, AffairePrestation, Description, Prestation, Projet, RendementObjectif
+        self.client.get('/api/auth/moi/')
+        moi = Employe.objects.get(code_barre='PR00001')
+        renfort = Employe.objects.create(code_barre='PR20', nom='R', prenom='R')
+        prestation = Prestation.objects.create(nom='Saisie', unite='fiches')
+        affaire = Affaire.objects.create(nom='Recensement', num_affaire='AF-01')
+        affaire.responsables.add(moi)
+        affaire.membres.add(moi, renfort)
+        affaire.membres_renfort.add(renfort)
+        AffairePrestation.objects.create(affaire=affaire, prestation=prestation)
+        projet = Projet.objects.create(affaire=affaire, prestation=prestation, nom='Commune 1', numero=1, cree_par=moi,
+                                       rendement=RendementObjectif.objects.create(prestation=prestation, valeur=100))
+        for nom in ('A', 'B'):
+            Description.objects.create(projet=projet, nom=nom, quantite=10)
+        feuille = Feuille.objects.create(nom='Suivi', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille, affaire=affaire, prestation=prestation)
+        synchroniser(feuille)
+        LigneFeuille.objects.filter(description__nom='A').update(employe=renfort, avancement=40, modifie_par=moi, date_debut=date(2026, 11, 2))
+        LigneFeuille.objects.filter(description__nom='B').update(avancement=80)
+        # Sans droit : 403 ; avec un rôle : les deux onglets
+        self.assertEqual(self.client.get('/api/marches/tableau-suivi/').status_code, 403)
+        self.assertEqual(self.client.get('/api/marches/type-membre/affaires/').status_code, 403)
+        role = Role.objects.create(nom='Suivi')
+        for module in ('tableau_suivi', 'marches_type_membre'):
+            for action in ('voir', 'exporter'):
+                DroitRole.objects.create(role=role, module=module, action=action, perimetre='TOUTES')
+        AttributionRole.objects.create(role=role, critere='MATRICULE', employe=moi)
+        ligne = self.client.get('/api/marches/tableau-suivi/').data[0]
+        self.assertEqual((ligne['projet'], ligne['nb_descriptions'], ligne['avancement'], ligne['cree_par']), ('Commune 1', 2, 60.0, moi.identifiant))
+        self.assertEqual(self.client.get('/api/marches/tableau-suivi/exporter/').status_code, 200)
+        # Type de membre : affaire choisie, membres actuels
+        self.assertEqual(self.client.get('/api/marches/type-membre/affaires/').data[0]['nom'], 'AF-01 - Recensement')
+        donnees = self.client.get('/api/marches/type-membre/', {'affaire': affaire.id}).data
+        self.assertEqual(([e['code_barre'] for e in donnees['permanents']], [e['code_barre'] for e in donnees['renforts']]), (['PR00001'], ['PR20']))
+        self.assertEqual(self.client.get('/api/marches/type-membre/exporter/', {'affaire': affaire.id}).status_code, 200)
+        # Feuille : type de membre de l'Employé de la ligne
+        lignes = {l.description.nom: l for l in LigneFeuille.objects.select_related('description__projet')}
+        from gsheets.serializers import LigneSerializer
+        calcul = LigneSerializer(context={})
+        self.assertEqual(calcul.get_type_membre(lignes['A']), 'Renfort')
+        self.assertEqual(calcul.get_type_membre(lignes['B']), '')     # pas d'Employé

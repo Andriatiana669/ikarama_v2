@@ -207,6 +207,17 @@ class StatutResumeSerializer(serializers.ModelSerializer):
         fields = ['id', 'nom', 'couleur']
 
 
+def type_membre_contexte(contexte, affaire_id, employe_id, jour):
+    """« Permanent » / « Renfort » (ou '' sans personne), avec un cache par affaire dans le contexte du sérialiseur."""
+    if not affaire_id or not employe_id:
+        return ''
+    from marches.membres import TypesALaDate
+    cache = contexte.setdefault('_types_membre', {})
+    if affaire_id not in cache:
+        cache[affaire_id] = TypesALaDate([affaire_id])
+    return 'Renfort' if cache[affaire_id].type(affaire_id, employe_id, jour) == 'RENFORT' else 'Permanent'
+
+
 class LigneSerializer(serializers.ModelSerializer):
     """Une ligne : informations du Marché (lecture seule) + saisie."""
     # N'importe quel employé à la lecture ; la règle (responsable ou membre de l'affaire) est dans validate()
@@ -226,6 +237,8 @@ class LigneSerializer(serializers.ModelSerializer):
     # Si quelqu'un d'autre les a changées entre-temps, l'enregistrement est refusé (conflit).
     attendu = serializers.DictField(write_only=True, required=False)
     modifie_par_details = EmployeResumeSerializer(source='modifie_par', read_only=True)
+    # Type de membre (Permanent / Renfort) de l'Employé sur l'affaire, à la date de début de la ligne
+    type_membre = serializers.SerializerMethodField()
     notes_saisies = serializers.DictField(child=serializers.CharField(allow_blank=True, allow_null=True),
                                           write_only=True, required=False)
     retiree = serializers.BooleanField(read_only=True)
@@ -256,7 +269,7 @@ class LigneSerializer(serializers.ModelSerializer):
                   'notes', 'notes_saisies',
                   'peut_modifier', 'verrouille_livre', 'peut_saisir_controle', 'colonnes_verrouillees',
                   'temps_estimatif', 'alerte_temps', 'temps_prod', 'date_debut', 'rendement_prod', 'temps_controle', 'temps_reprise',
-                  'rendement_total', 'note_rendement', 'note_qualite', 'attendu', 'modifie_par_details', 'modifie_le']
+                  'rendement_total', 'note_rendement', 'note_qualite', 'attendu', 'modifie_par_details', 'modifie_le', 'type_membre']
         # Les temps et la date de début viendront du Pointage
         read_only_fields = ['numero', 'feuille', 'temps_prod', 'date_debut', 'temps_controle', 'temps_reprise']
 
@@ -377,6 +390,10 @@ class LigneSerializer(serializers.ModelSerializer):
     def get_peut_saisir_controle(self, obj):
         """Nombre de reprises et notes des critères : responsables seulement."""
         return self._gestionnaire(obj)
+
+    def get_type_membre(self, obj):
+        return type_membre_contexte(self.context, obj.description.projet.affaire_id if obj.description_id else None,
+                                    obj.employe_id, obj.date_debut)
 
     def get_verrouille_livre(self, obj):
         if '_verrouilles' not in self.context:
