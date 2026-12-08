@@ -128,8 +128,18 @@ sans note compte pour 0). Filtres Affaires, Prestations, Projets / Communes et L
 comme celui des feuilles (filtres par classe de note, colonnes, recherche, pagination, export) ; l'œil détaille le calcul. Par défaut,
 chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendement > Notes »).
 
+## Transférer un projet / une commune vers une autre prestation
+
+Dans Marchés > Ajouter un marché, l'icône ⇄ d'un projet le transfère vers une autre prestation de l'affaire, **sans
+rien supprimer** : descriptions, pointages et lignes de feuille (avec toutes leurs données) le suivent. Choisissez la
+nouvelle prestation et son rendement objectif ; la prestation est cochée pour l'affaire si besoin ; les lignes vont dans
+la feuille de la nouvelle prestation (ou restent dans leur feuille, qui couvre alors aussi la nouvelle prestation) et
+gardent une trace dans leur historique. Un projet livré verrouillé ne peut pas être transféré.
+
 ## Exports
 
+L'export d'une feuille porte le **nom de la feuille** (fichier et onglet). Dans **Mes feuilles**, **Exporter tout**
+exporte en un fichier les feuilles choisies : un onglet par feuille, ou un seul tableau avec une colonne « Feuille ».
 Les exports Excel écrivent les colonnes numériques en **nombres** (feuilles : Quantité, Temps Estimatif, Temps de prod,
 Rendement objectif / j, Rendement prod, Temps de contrôle, Note de qualité ; pointages : temps en heures).
 

@@ -1,8 +1,11 @@
 <!-- Projets / Communes d'une affaire, pour une prestation cochée. Un clic ouvre ses Descriptions. -->
 <script setup lang="ts">
+import { useToast } from '@/composables/useToast'
+import ChoixRecherche from '@/components/formulaires/ChoixRecherche.vue'
+import UiModale from '@/components/ui/UiModale.vue'
 import { useAuthStore } from '@/store/auth'
 import { computed, ref, watch } from 'vue'
-import { projetsApi } from '@/api'
+import { prestationsApi, projetsApi } from '@/api'
 import { useEdition } from '@/composables/useEdition'
 import type { Affaire, ChampFormulaire, Colonne, Identifiant, Prestation, Projet } from '@/types'
 import { formatDate, formatNombre } from '@/utils/format'
@@ -41,6 +44,43 @@ const edition = useEdition(
 )
 
 watch(() => props.version, () => tableau.value?.recharger())
+
+const toast = useToast()
+// Transférer vers une autre prestation de l'affaire : descriptions, lignes de feuille (avec leurs données), pointages suivent
+const transfert = ref<Projet | null>(null)
+const transfertOuvert = computed({ get: () => !!transfert.value, set: (v) => { if (!v) transfert.value = null } })
+const prestationsTransfert = ref<{ id: number; nom: string; rendements: { id: number; valeur: string }[] }[]>([])
+const destination = ref<number | null>(null)
+const rendementDestination = ref<number | null>(null)
+const transfertEnCours = ref(false)
+async function ouvrirTransfert(projet: Projet) {
+  transfert.value = projet
+  destination.value = null
+  rendementDestination.value = null
+  try {
+    const page = await prestationsApi.lister({ page_size: 500 })
+    prestationsTransfert.value = (page.results as unknown as typeof prestationsTransfert.value).filter((p) => p.id !== projet.prestation)
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+const rendementsDestination = computed(() => prestationsTransfert.value.find((p) => p.id === destination.value)?.rendements ?? [])
+watch(destination, () => (rendementDestination.value = rendementsDestination.value[0]?.id ?? null))
+async function transferer() {
+  if (!transfert.value || !destination.value) return
+  transfertEnCours.value = true
+  try {
+    await projetsApi.action(transfert.value.id, 'transferer', { prestation: destination.value, rendement: rendementDestination.value })
+    toast.succes(`« ${transfert.value.nom} » transféré vers « ${prestationsTransfert.value.find((p) => p.id === destination.value)?.nom} »`)
+    transfert.value = null
+    tableau.value?.recharger()
+    emit('modifie')
+  } catch (e) {
+    toast.erreur(e)
+  } finally {
+    transfertEnCours.value = false
+  }
+}
 
 const inactif = computed(() =>
   !props.affaire
@@ -134,6 +174,8 @@ const auth = useAuthStore()
     </template>
     <template v-if="!lecture" #actions-ligne="{ ligne }">
       <UiBouton v-if="auth.peut('modifier', 'marches_projets')" variante="fantome" icone="pencil" petit icone-seule @click="edition.ouvrir(ligne)">Modifier</UiBouton>
+      <UiBouton v-if="auth.peut('modifier', 'marches_projets')" variante="fantome" icone="arrow-left-right" petit icone-seule
+        @click.stop="ouvrirTransfert(ligne)">Transférer vers une autre prestation</UiBouton>
       <UiBouton v-if="auth.peut('supprimer', 'marches_projets')" variante="fantome" icone="trash" petit icone-seule @click="edition.supprimer(ligne, ligne.nom)">Supprimer</UiBouton>
     </template>
   </TableauDonnees>
@@ -145,8 +187,31 @@ const auth = useAuthStore()
     :valeurs-initiales="edition.valeursInitiales.value"
     :enregistrer="edition.enregistrer"
   />
+  <UiModale v-model="transfertOuvert" :titre="transfert ? `Transférer « ${transfert.nom} »` : 'Transférer'" taille="moyenne">
+    <div v-if="transfert" class="pile">
+      <p class="texte-petit">De la prestation <span class="gras">{{ transfert.prestation_nom }}</span> vers une autre prestation de l’affaire.
+        <strong>Rien n’est supprimé</strong> : ses descriptions, ses pointages et ses lignes de feuille (avec toutes leurs données) le suivent ;
+        les lignes vont dans la feuille de la nouvelle prestation, et chaque ligne garde une trace dans son historique.</p>
+      <div class="champ"><span class="champ-libelle">Nouvelle prestation</span>
+        <ChoixRecherche v-model="destination" :options="prestationsTransfert.map((p) => ({ valeur: p.id, libelle: p.nom }))" libelle="Nouvelle prestation"
+          placeholder="Choisir" :vide="null" />
+      </div>
+      <label v-if="destination" class="champ"><span class="champ-libelle">Rendement objectif</span>
+        <select v-model="rendementDestination" class="saisie">
+          <option v-for="r in rendementsDestination" :key="r.id" :value="r.id">{{ r.valeur }} / j</option>
+        </select>
+        <span v-if="!rendementsDestination.length" class="champ-erreur">Cette prestation n’a pas de rendement objectif : ajoutez-en un d’abord.</span>
+      </label>
+      <div class="boutons-transfert">
+        <UiBouton @click="transfert = null">Annuler</UiBouton>
+        <UiBouton variante="primaire" icone="arrow-left-right" :chargement="transfertEnCours" :desactive="!destination || !rendementDestination"
+          @click="transferer">Transférer</UiBouton>
+      </div>
+    </div>
+  </UiModale>
 </template>
 
 <style scoped>
+.boutons-transfert { display: flex; justify-content: flex-end; gap: var(--e2); }
 .temps-tache { color: var(--marine-clair); font-weight: 600; }
 </style>

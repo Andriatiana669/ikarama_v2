@@ -203,7 +203,8 @@ class FeuillesTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         valide = Statut.objects.create(nom='Validé', active_note_rendement=True)
         feuille = self.creer().data
         l1, l2 = LigneFeuille.objects.filter(feuille_id=feuille['id']).order_by('numero')
-        LigneFeuille.objects.filter(pk__in=[l1.pk, l2.pk]).update(temps_prod=4)
+        LigneFeuille.objects.filter(pk__in=[l1.pk, l2.pk]).update(temps_prod=4, temps_controle=1, temps_reprise=0)
+        Feuille.objects.filter(pk=feuille['id']).update(utiliser_criteres=False)   # note de qualité d'après les reprises
         self.assertIsNone(self.lignes(feuille['id'])[0]['note_rendement'])
         self.client.patch(f'/api/gsheets/lignes/{l1.id}/', {'statut': valide.id})
         self.assertIsNone(self.lignes(feuille['id'])[0]['note_rendement'])          # l2 pas encore validée
@@ -466,8 +467,9 @@ class SuiviMarcheTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.termine = Statut.objects.create(nom='Terminé', couleur='#1E8A5A', active_note_rendement=True)
         feuille = self.creer().data
         self.l1, self.l2 = LigneFeuille.objects.filter(feuille_id=feuille['id']).order_by('numero')
-        LigneFeuille.objects.filter(pk=self.l1.pk).update(temps_prod=4, temps_controle=1)
-        LigneFeuille.objects.filter(pk=self.l2.pk).update(temps_prod=2, temps_reprise=Decimal('0.5'))
+        LigneFeuille.objects.filter(pk=self.l1.pk).update(temps_prod=4, temps_controle=1, temps_reprise=0)
+        LigneFeuille.objects.filter(pk=self.l2.pk).update(temps_prod=2, temps_controle=0, temps_reprise=Decimal('0.5'))
+        Feuille.objects.filter(pk=feuille['id']).update(utiliser_criteres=False)   # note de qualité d'après les reprises
 
     def niveaux(self):
         a = self.affaire.id
@@ -709,3 +711,32 @@ class ExportNombresTests(TestCase):
                     {'cle': 'vide', 'nombre': True}, {'cle': 'num'}]
         feuille = load_workbook(io.BytesIO(reponse_excel('Essai', colonnes, lignes).content)).active
         self.assertEqual([feuille.cell(row=2, column=i).value for i in range(1, 6)], [6000.0, 4.5, 1234.5, None, '00123'])
+
+
+
+class PassageLivreTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_protection_et_export_tout(self):
+        """« Livré » refusé s'il manque un temps ou la note de qualité ; exception « Ignorer sans quantité » ; Exporter tout."""
+        import io
+
+        from openpyxl import load_workbook
+        livre = Statut.objects.create(nom='Livré', active_note_rendement=True)
+        feuille = self.creer().data
+        Feuille.objects.filter(pk=feuille['id']).update(utiliser_criteres=False)
+        l1, l2 = LigneFeuille.objects.filter(feuille_id=feuille['id']).order_by('numero')
+        LigneFeuille.objects.filter(pk=l1.pk).update(temps_prod=4, temps_controle=None, temps_reprise=0)
+        reponse = self.client.patch(f'/api/gsheets/lignes/{l1.id}/', {'statut': livre.id})
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('Temps de contrôle', str(reponse.data))
+        LigneFeuille.objects.filter(pk=l1.pk).update(temps_controle=0)                     # 0 compte comme une donnée
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l1.id}/', {'statut': livre.id}).status_code, 200)
+        # Ligne à un statut « Ignorer sans quantité » : pas de contrôle
+        ignore = Statut.objects.create(nom='Sans objet', ignorer_sans_quantite=True)
+        LigneFeuille.objects.filter(pk=l2.pk).update(statut=ignore)
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l2.id}/', {'statut': livre.id}).status_code, 200)
+        # Exporter tout : un onglet par feuille (nom de la feuille), ou un tableau avec la colonne Feuille
+        classeur = load_workbook(io.BytesIO(self.client.get('/api/gsheets/feuilles/exporter-tout/').content))
+        self.assertEqual(classeur.sheetnames, [Feuille.objects.get(pk=feuille['id']).nom[:31]])
+        classeur = load_workbook(io.BytesIO(self.client.get('/api/gsheets/feuilles/exporter-tout/', {'mode': 'tableau'}).content))
+        onglet = classeur.active
+        self.assertEqual((onglet['A1'].value, onglet['B1'].value, onglet.max_row), ('Feuille', 'ID', 3))

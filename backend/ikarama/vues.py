@@ -142,17 +142,20 @@ def en_nombre(valeur):
     return valeur
 
 
-def reponse_excel(nom, colonnes, lignes):
-    """Fichier Excel (titres marine, largeurs ajustées) : colonnes = [{cle, libelle, nombre?}], lignes = dictionnaires.
-    Une colonne marquée « nombre » est écrite en nombres Excel (plus besoin de convertir le texte après l'export)."""
-    from openpyxl import Workbook
+def nom_onglet(nom, deja=()):
+    """Nom d'onglet Excel valide (31 caractères, sans [ ] : * ? / \\), unique dans le classeur."""
+    base = re.sub(r'[\[\]:*?/\\]', ' ', str(nom or 'Export')).strip()[:31] or 'Export'
+    resultat, numero = base, 2
+    while resultat.lower() in {d.lower() for d in deja}:
+        suffixe = f' ({numero})'
+        resultat, numero = base[:31 - len(suffixe)] + suffixe, numero + 1
+    return resultat
+
+
+def ecrire_onglet(feuille, colonnes, lignes):
+    """Titres marine, colonnes « nombre » en nombres Excel, largeurs ajustées, première ligne figée."""
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
-
-    classeur = Workbook()
-    feuille = classeur.active
-    nom = re.sub(r'[^\w\- ]', '', nom or 'Export')[:30] or 'Export'
-    feuille.title = nom
     feuille.append([c.get('libelle', c.get('cle')) for c in colonnes])
     for cellule in feuille[1]:
         cellule.font = Font(bold=True, color='FFFFFF')
@@ -166,12 +169,30 @@ def reponse_excel(nom, colonnes, lignes):
         feuille.column_dimensions[get_column_letter(index)].width = min(max(10, largeur + 2), 60)
     feuille.freeze_panes = 'A2'
 
+
+def reponse_classeur(nom_fichier, onglets):
+    """Classeur Excel de plusieurs onglets : onglets = [(nom, colonnes, lignes)]."""
+    from urllib.parse import quote
+
+    from openpyxl import Workbook
+    classeur = Workbook()
+    classeur.remove(classeur.active)
+    noms = []
+    for nom, colonnes, lignes in onglets or [('Export', [], [])]:
+        noms.append(nom_onglet(nom, noms))
+        ecrire_onglet(classeur.create_sheet(noms[-1]), colonnes, lignes)
     flux = io.BytesIO()
     classeur.save(flux)
-    reponse = HttpResponse(flux.getvalue(),
-                           content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    reponse['Content-Disposition'] = f'attachment; filename="{nom}.xlsx"'
+    reponse = HttpResponse(flux.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    fichier = re.sub(r'[\\/:*?"<>|]', ' ', str(nom_fichier or 'Export')).strip()[:120] or 'Export'
+    ascii_seul = fichier.encode('ascii', 'ignore').decode() or 'Export'
+    reponse['Content-Disposition'] = f'attachment; filename="{ascii_seul}.xlsx"; filename*=UTF-8\'\'{quote(fichier + ".xlsx")}'
     return reponse
+
+
+def reponse_excel(nom, colonnes, lignes):
+    """Fichier Excel d'un onglet (nom du fichier = nom de l'onglet) : colonnes = [{cle, libelle, nombre?}]."""
+    return reponse_classeur(nom, [(nom, colonnes, lignes)])
 
 
 class ExportExcelMixin:

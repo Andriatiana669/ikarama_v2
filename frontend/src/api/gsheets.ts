@@ -1,5 +1,6 @@
 // src/api/gsheets.ts
 import apiClient from './client'
+import { telecharger } from './ressource'
 import { creerRessource } from './ressource'
 import type { AffaireDisponible, EmployeResume, Feuille, Identifiant, LigneFeuille, ModificationLigne, SuiviFeuille } from '@/types'
 
@@ -14,6 +15,11 @@ export interface SaisieFeuille {
 const feuilles = creerRessource<Feuille, SaisieFeuille>('/gsheets/feuilles/')
 export const feuillesApi = {
   ...feuilles,
+  /** Exporter tout : les feuilles choisies (aucune = toutes), un onglet par feuille ou un seul tableau */
+  exporterTout: async (feuilles: Identifiant[], mode: 'onglets' | 'tableau') => {
+    const { data } = await apiClient.get('/gsheets/feuilles/exporter-tout/', { params: { feuilles: feuilles.join(','), mode }, responseType: 'blob' })
+    telecharger(data, 'Toutes les feuilles.xlsx')
+  },
   /** Affaires dont je suis responsable, avec leurs prestations cochées */
   /** feuille : en modification, ses propres prestations ne sont pas signalées « déjà dans une feuille » */
   affairesDisponibles: async (feuille?: Identifiant | null): Promise<AffaireDisponible[]> =>

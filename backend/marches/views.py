@@ -369,8 +369,25 @@ class EcritureSurAffaireMixin:
 
 class ProjetViewSet(EcritureSurAffaireMixin, BaseMarche):
     MODULE = 'marches_projets'
+    verbes_actions = {**BaseMarche.verbes_actions, 'transferer': 'modifier'}
     CHEMIN_AFFAIRE = 'affaire'
     serializer_class = ProjetSerializer
+
+    @action(detail=True, methods=['post'])
+    def transferer(self, request, pk=None):
+        """Transférer vers une autre prestation de l'affaire (tout est conservé) : {prestation, rendement}."""
+        from .models import Prestation, RendementObjectif
+        from .transfert import transferer
+        from autorisations.droits import verifier
+        projet = self.get_object()
+        verifier(request.user, 'marches_projets', 'modifier', projet.affaire)   # sur l'affaire du projet
+        prestation = Prestation.objects.filter(pk=request.data.get('prestation') or 0).first()
+        if prestation is None:
+            raise serializers.ValidationError({'prestation': 'Choisissez la prestation de destination.'})
+        rendement = RendementObjectif.objects.filter(pk=request.data.get('rendement') or 0).first() if request.data.get('rendement') else None
+        transferer(projet, prestation, rendement, getattr(request.user, 'employe', None))
+        projet.refresh_from_db()
+        return Response(self.get_serializer(projet).data)
 
     def affaire_de(self, objet):
         return objet.affaire

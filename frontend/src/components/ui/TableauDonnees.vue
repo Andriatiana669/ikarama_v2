@@ -39,6 +39,8 @@ const props = withDefaults(
     titre: string
     icone?: string
     cleStockage: string
+    /** Nom du fichier et de l'onglet de l'export (par défaut : le titre) */
+    nomExport?: string
     source: {
       lister: (p?: Parametres) => Promise<Page<T>>
       exporter?: (p: Parametres, c: { cle: string; libelle: string }[], nom: string) => Promise<void>
@@ -111,7 +113,7 @@ async function exporter() {
     await props.source.exporter(
       { ...liste.filtres, search: liste.recherche.value, ordering: liste.tri.value },
       colonnesExport,
-      props.titre,
+      props.nomExport || props.titre,
     )
   } catch (e) {
     toast.erreur(e)

@@ -729,3 +729,52 @@ class FelicitationsEtSuiviTests(AuthentifieMixin, TestCase):
         # Tableau de suivi : affaire « Pointage seulement » exclue
         Affaire.objects.filter(pk=affaire.pk).update(pointage_seul=True)
         self.assertEqual(self.client.get('/api/marches/tableau-suivi/').data, [])
+
+
+class TransfertProjetTests(AuthentifieMixin, TestCase):
+    def test_transfert_vers_une_autre_prestation(self):
+        """Tout est conservé : descriptions, lignes (déplacées dans la feuille de B), pointages, historique."""
+        from datetime import date, timedelta
+
+        from gsheets.models import Feuille, HistoriqueLigne, LigneFeuille, PerimetreFeuille
+        from gsheets.services import synchroniser
+        from marches.models import Affaire, AffairePrestation, Description, Prestation, Projet, RendementObjectif, Tache
+        from pointages.models import PartPointage
+        self.client.get('/api/auth/moi/')
+        User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        moi = Employe.objects.get(code_barre='PR00001')
+        a, b = Prestation.objects.create(nom='Saisie', unite='fiches'), Prestation.objects.create(nom='Contrôle', unite='fiches')
+        objectif_a = RendementObjectif.objects.create(prestation=a, valeur=100)
+        objectif_b = RendementObjectif.objects.create(prestation=b, valeur=300)
+        affaire = Affaire.objects.create(nom='Recensement')
+        affaire.membres.add(moi)
+        affaire.responsables.add(moi)
+        AffairePrestation.objects.create(affaire=affaire, prestation=a)
+        projet = Projet.objects.create(affaire=affaire, prestation=a, nom='Commune 1', numero=1, rendement=objectif_a)
+        description = Description.objects.create(projet=projet, nom='Ménages', quantite=100)
+        feuille_a = Feuille.objects.create(nom='Feuille A', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille_a, affaire=affaire, prestation=a)
+        synchroniser(feuille_a)
+        LigneFeuille.objects.filter(description=description).update(employe=moi, avancement=70, commentaires='à garder')
+        tache = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        self.client.post('/api/pointages/', {'date': lundi.isoformat(), 'heure_debut': '08:00', 'heure_fin': '09:00',
+                                             'descriptions': [description.id], 'tache': tache.id}, format='json')
+        # Une feuille couvre B : la ligne y va, avec ses données ; sans rendement choisi, celui de B
+        feuille_b = Feuille.objects.create(nom='Feuille B', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille_b, affaire=affaire, prestation=b)
+        reponse = self.client.post(f'/api/marches/projets/{projet.id}/transferer/', {'prestation': b.id}, format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        projet.refresh_from_db()
+        self.assertEqual((projet.prestation_id, projet.rendement_id, projet.numero), (b.id, objectif_b.id, 1))
+        self.assertTrue(AffairePrestation.objects.filter(affaire=affaire, prestation=b).exists())
+        ligne = LigneFeuille.objects.get(description=description)                   # une seule ligne : rien de dupliqué
+        self.assertEqual((ligne.feuille_id, ligne.avancement, ligne.commentaires, ligne.employe_id), (feuille_b.id, 70, 'à garder', moi.id))
+        self.assertEqual(PartPointage.objects.filter(description=description).count(), 1)
+        self.assertTrue(HistoriqueLigne.objects.filter(ligne=ligne, champ='prestation', ancienne_valeur='Saisie', nouvelle_valeur='Contrôle').exists())
+        self.assertEqual(self.client.post(f'/api/marches/projets/{projet.id}/transferer/', {'prestation': b.id}, format='json').status_code, 400)
+        # Retour vers A, avec un rendement de B : refusé ; avec celui de A : la ligne revient dans la feuille A
+        self.assertEqual(self.client.post(f'/api/marches/projets/{projet.id}/transferer/', {'prestation': a.id, 'rendement': objectif_b.id},
+                                          format='json').status_code, 400)
+        self.client.post(f'/api/marches/projets/{projet.id}/transferer/', {'prestation': a.id, 'rendement': objectif_a.id}, format='json')
+        self.assertEqual(LigneFeuille.objects.get(description=description).feuille_id, feuille_a.id)

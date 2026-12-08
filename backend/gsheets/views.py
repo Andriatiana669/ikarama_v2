@@ -55,7 +55,7 @@ class FeuilleViewSet(ImportExcelMixin, ExportExcelMixin, viewsets.ModelViewSet):
     search_fields = ['nom', 'perimetres__affaire__nom', 'perimetres__affaire__num_affaire']
     ordering_fields = ['nom', 'cree_le', 'modifie_le']
     ordering = ['-cree_le']
-    verbes_actions = {'affaires_disponibles': 'creer', 'personnes': 'voir', 'equipe': 'voir', 'modele': 'importer',
+    verbes_actions = {'exporter_tout': 'exporter', 'affaires_disponibles': 'creer', 'personnes': 'voir', 'equipe': 'voir', 'modele': 'importer',
                       'importer': 'importer', 'exporter': 'exporter'}
 
     def lignes_export(self):
@@ -123,6 +123,23 @@ class FeuilleViewSet(ImportExcelMixin, ExportExcelMixin, viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         feuille = serializer.save() if existante else serializer.save(cree_par=moi(self.request))
         return ('modification' if existante else 'creation'), f"{feuille.nom} ({len(paires)} prestation(s))"
+
+    @action(detail=False, methods=['get'], url_path='exporter-tout')
+    def exporter_tout(self, request):
+        """Exporter tout : les feuilles choisies (?feuilles=1,2 ; aucune = toutes), un onglet par feuille ou un tableau."""
+        from ikarama.vues import reponse_classeur
+
+        from .export_tout import onglets
+        from .services import droit_feuille
+        ids = [int(x) for x in str(request.query_params.get('feuilles') or '').split(',') if x.strip().isdigit()]
+        feuilles = self.get_queryset().prefetch_related('criteres').order_by('nom')
+        if ids:
+            feuilles = feuilles.filter(pk__in=ids)
+        feuilles = [f for f in feuilles if droit_feuille(request.user, f, 'exporter')]
+        if not feuilles:
+            return Response({'detail': 'Aucune feuille à exporter.'}, status=status.HTTP_400_BAD_REQUEST)
+        mode = 'tableau' if request.query_params.get('mode') == 'tableau' else 'onglets'
+        return reponse_classeur('Toutes les feuilles', onglets(feuilles, mode, request))
 
     def get_queryset(self):
         return (feuilles_visibles(self.request.user)

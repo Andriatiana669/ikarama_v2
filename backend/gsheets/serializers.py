@@ -391,6 +391,34 @@ class LigneSerializer(serializers.ModelSerializer):
         """Nombre de reprises et notes des critères : responsables seulement."""
         return self._gestionnaire(obj)
 
+    def _verifier_passage_livre(self, ligne, donnees):
+        """
+        Passage au statut « Livré » (celui qui active la note de rendement) refusé s'il manque le Temps de prod, le
+        Temps de contrôle, le Temps de reprise (vides ; 0 compte comme une donnée) ou la Note de qualité.
+        Les lignes à un statut « Ignorer la description sans quantité » échappent à ce contrôle.
+        """
+        import copy
+
+        from marches.models import Statut
+        nouveau = donnees.get('statut')
+        livre = Statut.pour_note_rendement()
+        if nouveau is None or livre is None or nouveau.pk != livre.pk or ligne.statut_id == livre.pk:
+            return
+        if ligne.statut_id and ligne.statut.ignorer_sans_quantite:
+            return
+        apres = copy.copy(ligne)
+        for champ in ('temps_prod', 'temps_controle', 'temps_reprise', 'nb_reprises'):
+            if champ in donnees:
+                setattr(apres, champ, donnees[champ])
+        manquants = [libelle for champ, libelle in (('temps_prod', 'Temps de prod'), ('temps_controle', 'Temps de contrôle'),
+                                                    ('temps_reprise', 'Temps de reprise')) if getattr(apres, champ) is None]
+        note = self.get_note_qualite(apres)
+        if (note in (None, '') and not donnees.get('notes')):
+            manquants.append('Note de qualité')
+        if manquants:
+            raise serializers.ValidationError({'statut': f'Impossible de passer au statut « {livre.nom} » : il manque '
+                                                         f'{", ".join(manquants)}.'})
+
     def get_type_membre(self, obj):
         return type_membre_contexte(self.context, obj.description.projet.affaire_id if obj.description_id else None,
                                     obj.employe_id, obj.date_debut)
@@ -455,6 +483,7 @@ class LigneSerializer(serializers.ModelSerializer):
                         f'La note doit être comprise entre {p.note_critere_min.normalize():f} et {p.note_critere_max.normalize():f}.']})
                 notes[int(cle)] = note
             donnees['notes_saisies'] = notes
+        self._verifier_passage_livre(ligne, donnees)
         return donnees
 
     # --- Valeurs comparables (conflits et historique) ---------------

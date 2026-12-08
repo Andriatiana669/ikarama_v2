@@ -1,5 +1,6 @@
 <!-- Google Sheet > Mes feuilles : les feuilles dont je suis créateur, responsable ou membre d'une affaire. -->
 <script setup lang="ts">
+import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/store/auth'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -24,6 +25,35 @@ const sourceFeuilles = computed(() =>
   auth.peut('exporter', 'gsheets_feuilles') ? feuillesApi : ({ ...feuillesApi, exporter: undefined } as unknown as typeof feuillesApi))
 const importOuvert = ref(false)
 const tableau = ref<{ recharger: () => void } | null>(null)
+const toast = useToast()
+// Exporter tout : chacun choisit la présentation et les feuilles
+const exportOuvert = ref(false)
+const exportMode = ref<'onglets' | 'tableau'>('onglets')
+const listeFeuilles = ref<{ id: number; nom: string }[]>([])
+const choisies = ref<number[]>([])
+const exportEnCours = ref(false)
+async function ouvrirExportTout() {
+  exportOuvert.value = true
+  try {
+    const page = await feuillesApi.lister({ page_size: 500 })
+    listeFeuilles.value = (page.results as unknown as { id: number; nom: string }[]).map((f) => ({ id: f.id, nom: f.nom }))
+    choisies.value = listeFeuilles.value.map((f) => f.id)
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+async function exporterTout() {
+  exportEnCours.value = true
+  try {
+    await feuillesApi.exporterTout(choisies.value.length === listeFeuilles.value.length ? [] : choisies.value, exportMode.value)
+    exportOuvert.value = false
+  } catch (e) {
+    toast.erreur(e)
+  } finally {
+    exportEnCours.value = false
+  }
+}
+
 const suppression = useEdition(feuillesApi as any, { nom: 'feuille', feminin: true }, () => tableau.value?.recharger())
 
 const colonnes: Colonne[] = [
@@ -72,6 +102,7 @@ const ouvrir = (f: Feuille) => router.push(`/google-sheet/feuilles/${f.id}`)
 <template>
   <div class="page">
     <EnTetePage titre="Mes feuilles" description="Les feuilles des affaires dont vous êtes responsable ou membre.">
+      <UiBouton v-if="auth.peut('exporter', 'gsheets_feuilles')" icone="download" @click="ouvrirExportTout">Exporter tout</UiBouton>
       <UiBouton v-if="auth.peut('importer', 'gsheets_feuilles')" icone="file-earmark-arrow-up" @click="importOuvert = true">Importer des feuilles</UiBouton>
       <UiBouton v-if="auth.peut('creer', 'gsheets_feuilles')" variante="primaire" icone="file-earmark-plus" @click="router.push('/google-sheet/nouvelle')">Nouvelle feuille</UiBouton>
     </EnTetePage>
@@ -157,10 +188,43 @@ const ouvrir = (f: Feuille) => router.push(`/google-sheet/feuilles/${f.id}`)
       :source="feuillesApi"
       @importe="tableau?.recharger()"
     />
+    <UiModale v-model="exportOuvert" titre="Exporter tout" taille="moyenne">
+      <div class="pile">
+        <fieldset class="choix-mode">
+          <legend class="champ-libelle">Présentation du fichier</legend>
+          <label><input v-model="exportMode" type="radio" value="onglets" /> <span><span class="gras">Un onglet par feuille</span>
+            <span class="texte-xs texte-doux">chaque onglet porte le nom de sa feuille, avec ses critères de qualité</span></span></label>
+          <label><input v-model="exportMode" type="radio" value="tableau" /> <span><span class="gras">Un seul tableau</span>
+            <span class="texte-xs texte-doux">toutes les lignes à la suite, avec une colonne « Feuille »</span></span></label>
+        </fieldset>
+        <div>
+          <div class="tete-feuilles">
+            <span class="champ-libelle">Feuilles ({{ choisies.length }} / {{ listeFeuilles.length }})</span>
+            <span><button type="button" class="lien" @click="choisies = listeFeuilles.map((f) => f.id)">Tout cocher</button> ·
+              <button type="button" class="lien" @click="choisies = []">Tout décocher</button></span>
+          </div>
+          <ul class="liste-feuilles">
+            <li v-for="f in listeFeuilles" :key="f.id"><label><input v-model="choisies" type="checkbox" :value="f.id" /> {{ f.nom }}</label></li>
+          </ul>
+        </div>
+        <div class="boutons">
+          <UiBouton @click="exportOuvert = false">Annuler</UiBouton>
+          <UiBouton variante="primaire" icone="download" :chargement="exportEnCours" :desactive="!choisies.length" @click="exporterTout">Exporter</UiBouton>
+        </div>
+      </div>
+    </UiModale>
   </div>
 </template>
 
 <style scoped>
+.choix-mode { display: flex; flex-direction: column; gap: 8px; border: none; padding: 0; }
+.choix-mode label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.choix-mode label > span { display: flex; flex-direction: column; }
+.tete-feuilles { display: flex; justify-content: space-between; align-items: baseline; }
+.lien { border: none; background: none; color: var(--marine-clair); font-size: var(--taille-xs); font-weight: 700; cursor: pointer; padding: 0; }
+.liste-feuilles { list-style: none; max-height: 40vh; overflow-y: auto; margin-top: 6px; padding: 6px; border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.liste-feuilles li label { display: flex; gap: 8px; padding: 3px 4px; cursor: pointer; }
+.boutons { display: flex; justify-content: flex-end; gap: var(--e2); }
 .affaires { display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
 .affaire { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .nom-affaire { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

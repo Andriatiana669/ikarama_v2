@@ -315,6 +315,7 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
       <TableauDonnees
         ref="tableau"
         titre="Lignes"
+        :nom-export="feuille.nom"
         icone="table"
         :cle-stockage="`feuille-${feuille.id}`"
         :style-ligne="styleLigne"
