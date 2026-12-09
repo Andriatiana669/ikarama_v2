@@ -443,28 +443,72 @@ def analyser(user, parametres):
     }
 
 
+FACETTES = ('affaires', 'prestations', 'projets', 'descriptions', 'employes', 'mois', 'commentaires', 'commentaires_controle',
+            'types_membre')
+
+
 def options(user, parametres):
-    """Listes des filtres : affaires, puis prestations et projets selon les affaires / prestations cochées."""
-    affaires = affaires_visibles(user).order_by('nom')
-    projets = Projet.objects.filter(affaire__in=affaires).select_related('prestation', 'affaire')
-    if ids(parametres.get('affaires')):
-        projets = projets.filter(affaire_id__in=ids(parametres['affaires']))
-    prestations = {p.prestation_id: p.prestation.nom for p in projets}
-    if ids(parametres.get('prestations')):
-        projets = projets.filter(prestation_id__in=ids(parametres['prestations']))
+    """
+    Listes des filtres, RÉACTIVES : chaque liste ne propose que les valeurs compatibles avec ce qui est coché dans les
+    AUTRES listes (ex. une personne cochée : seulement ses affaires, prestations, projets, descriptions, mois…).
+    Chaque liste ignore son propre choix (on peut cocher plusieurs valeurs) ; une valeur cochée reste toujours proposée.
+    Base : les lignes des affaires visibles, avec la source, la période et le statut choisis.
+    """
     from marches.models import Description, Statut, Tache
-    # Descriptions des projets retenus (projets cochés, sinon ceux des affaires / prestations cochées)
-    projets_descriptions = projets.filter(pk__in=ids(parametres['projets'])) if ids(parametres.get('projets')) else projets
-    descriptions = (Description.objects.filter(projet__in=projets_descriptions).select_related('projet')
-                    .order_by('projet__nom', 'numero', 'id'))
+    from utilisateurs.models import Employe
+    base = {k: v for k, v in parametres.items() if k not in FACETTES}
+    projets = list(projets_selectionnes(user, base))
+    lignes, _ = lignes_selection([p.id for p in projets], base)
+    projet_de = {p.id: p for p in projets}
+    description_projet = dict(Description.objects.filter(pk__in={l.description_id for l in lignes}).values_list('pk', 'projet_id'))
+
+    def commentaire(valeur):
+        return (valeur or '').strip() or SANS_COMMENTAIRE
+
+    def valeurs(l):
+        projet = projet_de.get(description_projet.get(l.description_id))
+        return {
+            'affaires': projet.affaire_id if projet else None, 'prestations': projet.prestation_id if projet else None,
+            'projets': projet.id if projet else None, 'descriptions': l.description_id, 'employes': l.employe_id,
+            'mois': l.date_debut.strftime('%Y-%m') if l.date_debut else None,
+            'commentaires': commentaire(getattr(l, 'commentaires', '')),
+            'commentaires_controle': commentaire(getattr(l, 'commentaires_controle', '')),
+            'types_membre': getattr(l, 'type_membre', 'PERMANENT'),
+        }
+    elements = [valeurs(l) for l in lignes]
+
+    def coches(facette):
+        if facette in ('commentaires', 'commentaires_controle'):
+            return set(_liste_cochee(parametres.get(facette)))
+        texte = [x for x in str(parametres.get(facette) or '').split(',') if x.strip()]
+        return {int(x) for x in texte if x.isdigit()} if facette not in ('mois', 'types_membre') else set(texte)
+    choix = {f: coches(f) for f in FACETTES}
+
+    def possibles(facette):
+        """Valeurs de la facette parmi les lignes qui respectent tous les AUTRES filtres cochés."""
+        autres = [(f, c) for f, c in choix.items() if c and f != facette]
+        return {e[facette] for e in elements if e[facette] is not None and all(e[f] in c for f, c in autres)} | choix[facette]
+
+    affaires = {a.id: (f'{a.num_affaire} - {a.nom}' if a.num_affaire else a.nom) for a in affaires_visibles(user)}
+    ids_prestations, ids_projets, ids_descriptions = possibles('prestations'), possibles('projets'), possibles('descriptions')
+    noms_projets = {p.id: (p.nom, p.affaire.nom) for p in Projet.objects.filter(pk__in=ids_projets).select_related('affaire')}
+    descriptions = Description.objects.filter(pk__in=ids_descriptions).select_related('projet').order_by('projet__nom', 'numero', 'id')
+    from marches.models import Prestation
+    employes = Employe.objects.filter(pk__in=possibles('employes')).order_by('nom', 'prenom')
+    def liste_commentaires(facette):
+        textes = sorted(possibles(facette) - {SANS_COMMENTAIRE})[:500]
+        return [{'id': SANS_COMMENTAIRE, 'nom': 'Sans commentaire'}] + [{'id': t, 'nom': t} for t in textes]
     return {
-        'affaires': [{'id': a.id, 'nom': f'{a.num_affaire} - {a.nom}' if a.num_affaire else a.nom} for a in affaires],
+        'affaires': sorted([{'id': i, 'nom': affaires[i]} for i in possibles('affaires') if i in affaires], key=lambda x: x['nom']),
+        'prestations': [{'id': p.id, 'nom': p.nom} for p in Prestation.objects.filter(pk__in=ids_prestations).order_by('nom')],
+        'projets': sorted([{'id': i, 'nom': n, 'affaire': a} for i, (n, a) in noms_projets.items()], key=lambda x: (x['affaire'], x['nom'])),
         'descriptions': [{'id': d.id, 'nom': d.nom, 'detail': d.projet.nom} for d in descriptions[:2000]],
-        'prestations': [{'id': i, 'nom': n} for i, n in sorted(prestations.items(), key=lambda x: x[1])],
-        'projets': [{'id': p.id, 'nom': p.nom, 'affaire': p.affaire.nom} for p in projets.order_by('affaire__nom', 'ordre', 'id')],
+        'employes': [{'id': e.id, 'nom': e.identifiant} for e in employes],
+        'mois': sorted(possibles('mois'), reverse=True),
+        'commentaires': liste_commentaires('commentaires'),
+        'commentaires_controle': liste_commentaires('commentaires_controle'),
         'taches': [{'id': t.id, 'nom': t.nom} for t in Tache.objects.order_by('ordre', 'id')],
         'statuts': [{'id': s.id, 'nom': s.nom, 'couleur': s.couleur} for s in Statut.objects.order_by('ordre', 'id')],
-        **commentaires_proposes(projets),
     }
 
 

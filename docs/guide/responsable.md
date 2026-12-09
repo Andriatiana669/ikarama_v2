@@ -172,6 +172,12 @@ moyenne** sur le projet (bon, moyen, faible). Les messages et les seuils se règ
 livraison** ; un message est tiré au hasard dans la catégorie. Un clic sur la notification « 🎉 … est livré ! » rouvre
 la fenêtre à tout moment.
 
+## Le Rendement : filtres réactifs
+
+Les listes de filtres se mettent à jour entre elles : cocher une personne ne laisse, dans Affaires, Prestations, Projets,
+Descriptions, Mois et Commentaires, que les valeurs où elle a des données ; cocher une affaire ne laisse que ses
+employés, etc. Dans une même liste, on peut toujours cocher plusieurs valeurs, et une valeur cochée reste affichée.
+
 ## Le Rendement : filtre Descriptions
 
 Dans les cinq onglets du Rendement, la liste **Descriptions** (avec le projet entre parenthèses) filtre les données sur

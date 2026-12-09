@@ -230,7 +230,35 @@ async function retirer(id: Identifiant) {
 }
 
 // --- Affichage ----------------------------------------------------------------------------------------
-const projetsVisibles = computed(() => projets.value.filter(garderProjet))
+// Filtre par état de la liste des projets (mémorisé dans le navigateur) ; aucun état choisi = tous
+type EtatListe = 'retard' | 'proche' | 'a_venir' | 'sans_date' | 'termine'
+const ETATS_LISTE: { cle: EtatListe; libelle: string; icone: string }[] = [
+  { cle: 'retard', libelle: 'En retard', icone: 'exclamation-octagon-fill' },
+  { cle: 'proche', libelle: 'Bientôt', icone: 'alarm' },
+  { cle: 'a_venir', libelle: 'À venir', icone: 'flag-fill' },
+  { cle: 'sans_date', libelle: 'Sans date', icone: 'calendar-x' },
+  { cle: 'termine', libelle: 'Terminé', icone: 'check-circle-fill' },
+]
+const CLE_ETATS = 'ika_planning_etats_projets'
+const etatsChoisis = ref<EtatListe[]>((() => {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_ETATS) || '[]')
+  } catch {
+    return []
+  }
+})())
+watch(etatsChoisis, (v) => localStorage.setItem(CLE_ETATS, JSON.stringify(v)), { deep: true })
+const etatListe = (p: Echeance): EtatListe => (p.etat === 'ok' ? (p.date_livraison ? 'a_venir' : 'sans_date') : p.etat)
+const nbParEtat = computed(() => {
+  const compte: Record<string, number> = {}
+  for (const p of projets.value.filter(garderProjet)) compte[etatListe(p)] = (compte[etatListe(p)] ?? 0) + 1
+  return compte
+})
+function basculerEtat(cle: EtatListe) {
+  etatsChoisis.value = etatsChoisis.value.includes(cle) ? etatsChoisis.value.filter((e) => e !== cle) : [...etatsChoisis.value, cle]
+}
+const projetsVisibles = computed(() => projets.value.filter(garderProjet)
+  .filter((p) => !etatsChoisis.value.length || etatsChoisis.value.includes(etatListe(p))))
 
 // --- Échéances : date de livraison des projets et leur état ------------------------------------------
 const ETATS: Record<Echeance['etat'], { libelle: string; icone: string }> = {
@@ -388,6 +416,13 @@ async function exporter() {
         <section class="carte liste">
           <header class="entete">Listes des Projets / Communes</header>
           <input v-model="rechercheProjets" class="saisie" type="search" placeholder="Rechercher" aria-label="Rechercher un projet ou une commune" />
+          <div class="filtres-etats" role="group" aria-label="Filtrer par état">
+            <button v-for="e in ETATS_LISTE" :key="e.cle" type="button" class="puce-etat" :class="[e.cle, { actif: etatsChoisis.includes(e.cle) }]"
+              :aria-pressed="etatsChoisis.includes(e.cle)" @click="basculerEtat(e.cle)">
+              <i :class="`bi bi-${e.icone}`" aria-hidden="true" /> {{ e.libelle }} <span class="nb">{{ nbParEtat[e.cle] ?? 0 }}</span>
+            </button>
+            <button v-if="etatsChoisis.length" type="button" class="effacer-etats" @click="etatsChoisis = []">Tous</button>
+          </div>
           <p v-if="donnees?.droits.creer" class="texte-xs texte-doux aide">Glissez un projet sur une case (aujourd’hui ou plus tard), ou cliquez-le puis cliquez la case.</p>
           <ul>
             <li v-for="p in projetsVisibles" :key="p.projet_id">
@@ -460,6 +495,15 @@ thead th { position: sticky; z-index: 2; }
 .echeance.proche { background: color-mix(in srgb, #f59e0b 20%, #fff); color: #b45309; }
 .echeance.termine { background: color-mix(in srgb, var(--succes) 15%, #fff); color: var(--succes); }
 .ligne-projet { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.filtres-etats { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.puce-etat { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--bordure-forte); border-radius: 999px;
+  background: var(--surface); color: var(--texte-doux); font-size: 0.7rem; font-weight: 700; cursor: pointer; }
+.puce-etat .nb { padding: 0 5px; border-radius: 999px; background: var(--surface-douce); }
+.puce-etat.actif { border-color: var(--marine); background: var(--marine); color: #fff; }
+.puce-etat.actif .nb { background: rgba(255, 255, 255, 0.2); }
+.puce-etat.retard:not(.actif) i { color: var(--rouge); } .puce-etat.proche:not(.actif) i { color: #d97706; }
+.puce-etat.termine:not(.actif) i { color: var(--succes); }
+.effacer-etats { border: none; background: none; color: var(--rouge); font-size: 0.7rem; font-weight: 700; cursor: pointer; }
 .etat-projet { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 0.64rem; font-weight: 700; }
 .etat-projet.retard { background: color-mix(in srgb, var(--rouge) 14%, #fff); color: var(--rouge); }
 .etat-projet.proche { background: color-mix(in srgb, #f59e0b 18%, #fff); color: #b45309; }

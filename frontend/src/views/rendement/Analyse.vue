@@ -5,7 +5,7 @@
   (Aide, En adaptation, Baisse soudaine ; seuils dans Paramètres > Graphiques).
 -->
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { analyseEmployesApi, analyseRendementApi } from '@/api'
 import type { CaseAnalyse, DonneesAnalyse, OptionsRendement } from '@/api/rendements'
@@ -37,7 +37,7 @@ const chargement = ref(false)
 
 async function chargerOptions() {
   try {
-    options.value = await analyseRendementApi.options({ affaires: filtres.value.affaires })
+    options.value = await analyseRendementApi.options(filtres.value)   // filtres réactifs : tous les filtres
     const prestations = new Set(options.value.prestations.map((p) => p.id))
     if (choix.prestations.some((id) => !prestations.has(id))) choix.prestations = choix.prestations.filter((id) => prestations.has(id))
   } catch (e) {
@@ -58,7 +58,7 @@ onMounted(async () => {
   await chargerOptions()
   charger()
 })
-watch(() => choix.affaires, chargerOptions, { deep: true })
+watchDebounced(filtres, chargerOptions, { debounce: 300, deep: true })   // chaque filtre met les autres listes à jour
 watchDebounced(filtres, charger, { debounce: 350, deep: true })
 
 const nomMois = (m: string, court = false) => {
@@ -137,7 +137,7 @@ async function exporter() {
     <div class="disposition">
       <aside class="colonne-filtres">
         <ListeCases v-model="choix.employes" titre="Employés à comparer"
-          :options="(donnees?.liste_employes ?? []).map((e) => ({ id: e.id, nom: e.identifiant }))" aide="Cochez un ou plusieurs employés." />
+          :options="options?.employes ?? (donnees?.liste_employes ?? []).map((e) => ({ id: e.id, nom: e.identifiant }))" aide="Cochez un ou plusieurs employés." />
         <ListeCases v-model="choix.typesMembre" titre="Type de membre" :options="typeMembre.options" aide="Aucun coché : tous (type à la date du travail)." />
         <p class="legende-types texte-xs texte-doux">
           <span class="pastille-type" :style="{ background: typeMembre.couleur('PERMANENT') }" /> Permanent
@@ -153,8 +153,8 @@ async function exporter() {
         <section class="carte barre-mois">
           <span class="mini-titre">Mois analysés (aucun coché : tous)</span>
           <div class="puces" role="group" aria-label="Mois analysés">
-            <span v-if="!donnees?.mois_disponibles.length" class="texte-xs texte-doux">Cochez un employé pour voir ses mois.</span>
-            <button v-for="m in donnees?.mois_disponibles ?? []" :key="m" type="button" class="puce"
+            <span v-if="!(options?.mois ?? donnees?.mois_disponibles ?? []).length" class="texte-xs texte-doux">Cochez un employé pour voir ses mois.</span>
+            <button v-for="m in options?.mois ?? donnees?.mois_disponibles ?? []" :key="m" type="button" class="puce"
               :class="{ active: estAnalyse(m) }" :aria-pressed="estAnalyse(m)" @click="basculerMois(m)">
               <i v-if="estAnalyse(m)" class="bi bi-check2" aria-hidden="true" />{{ nomMois(m) }}
             </button>

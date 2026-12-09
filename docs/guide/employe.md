@@ -127,6 +127,9 @@ Sans rôle particulier, vous ne voyez que vos propres notes.
 
 ## Planning Projet
 
+Dans la liste des projets / communes, les pastilles **En retard**, **Bientôt**, **À venir**, **Sans date** et **Terminé**
+(avec leur nombre) filtrent la liste ; plusieurs peuvent être choisies, « Tous » les retire. Le choix est mémorisé.
+
 Votre propre planning : ce que vous avez pointé, et ce qui est planifié pour vous. La page se met à jour **en direct**
 (pastille « En direct ») : une planification apparaît aussitôt, sans actualiser.
 

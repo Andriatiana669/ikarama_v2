@@ -48,6 +48,14 @@ class FiltreTypeMembreIntegrationTests(TestCase):
         noms = lambda types, **autres: [e['identifiant'] for e in globale(user, {'types_membre': types, 'source': 'feuilles', **autres})['employes']]
         from rendements.analyse import options
         self.assertEqual([d['nom'] for d in options(user, {})['descriptions']], ['D'])     # filtre Description
+        # Filtres réactifs : une autre personne (sans ligne) cochée -> plus d'affaire ni de description proposée,
+        # mais elle reste dans sa propre liste ; la personne qui a des lignes -> son affaire
+        autre = Employe.objects.create(code_barre='PR51', nom='Autre', prenom='A')
+        reactif = options(user, {'employes': str(autre.id)})
+        self.assertEqual((reactif['affaires'], reactif['descriptions']), ([], []))
+        self.assertEqual({e['id'] for e in reactif['employes']}, {renfort.id, autre.id})
+        self.assertEqual([a['nom'] for a in options(user, {'employes': str(renfort.id)})['affaires']], ['Affaire'])
+        self.assertEqual(options(user, {'employes': str(renfort.id)})['mois'], ['2026-11'])
         self.assertEqual(noms('', descriptions='999999'), [])
         self.assertEqual(noms('RENFORT'), [renfort.identifiant])
         self.assertEqual(noms('PERMANENT'), [])

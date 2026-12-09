@@ -64,6 +64,9 @@ export interface OptionsRendement {
   commentaires_controle?: { id: string; nom: string }[]
   /** Descriptions des projets retenus (detail : le projet) */
   descriptions?: { id: number; nom: string; detail: string }[]
+  /** Filtres réactifs : employés et mois compatibles avec les autres filtres cochés */
+  employes?: { id: number; nom: string }[]
+  mois?: string[]
 }
 
 export const analyseRendementApi = {

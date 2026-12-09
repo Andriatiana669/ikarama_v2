@@ -4,7 +4,7 @@
   des lignes de feuille). Histogramme par employé, deux camemberts, rendement objectif (aperçu), rentabilités.
 -->
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { watchDebounced } from '@vueuse/core'
 import { analyseRendementApi, globaleRendementApi } from '@/api'
 import type { DonneesGlobale, EmployeGlobale, OptionsRendement } from '@/api/rendements'
@@ -51,7 +51,7 @@ const chargement = ref(false)
 
 async function chargerOptions() {
   try {
-    options.value = await analyseRendementApi.options({ affaires: filtres.value.affaires, prestations: filtres.value.prestations })
+    options.value = await analyseRendementApi.options(filtres.value)   // filtres réactifs : tous les filtres
     // (seulement si quelque chose change : sinon les listes se rechargeraient sans fin)
     const prestations = new Set(options.value.prestations.map((p) => p.id))
     if (choix.prestations.some((id) => !prestations.has(id))) choix.prestations = choix.prestations.filter((id) => prestations.has(id))
@@ -75,7 +75,7 @@ onMounted(async () => {
   await chargerOptions()
   charger()
 })
-watch(() => [choix.affaires, choix.prestations], chargerOptions, { deep: true })
+watchDebounced(filtres, chargerOptions, { debounce: 300, deep: true })   // chaque filtre met les autres listes à jour
 watchDebounced(filtres, charger, { debounce: 350, deep: true })
 
 // --- Objectifs modifiés pour l'aperçu (par prestation) : jamais enregistrés ---------------
@@ -172,7 +172,7 @@ async function exporter() {
         <ListeCases v-model="choix.taches" titre="Tâches" :options="options?.taches ?? []"
           aide="Seules les tâches cochées comptent dans le temps (aucune : toutes)." />
         <ListeCases v-model="choix.employes" titre="Liste des employés"
-          :options="(donnees?.liste_employes ?? []).map((e) => ({ id: e.id, nom: e.identifiant }))" aide="Aucun coché : tous." />
+          :options="options?.employes ?? (donnees?.liste_employes ?? []).map((e) => ({ id: e.id, nom: e.identifiant }))" aide="Aucun coché : tous." />
         <ListeCases v-model="choix.typesMembre" titre="Type de membre" :options="typeMembre.options" aide="Aucun coché : tous (type à la date du travail)." />
         <p class="legende-types texte-xs texte-doux">
           <span class="pastille-type" :style="{ background: typeMembre.couleur('PERMANENT') }" /> Permanent
@@ -196,8 +196,8 @@ async function exporter() {
           <div class="mois">
             <span class="mini-titre">Mois (date de début)</span>
             <div class="puces" role="group" aria-label="Mois de la date de début">
-              <span v-if="!donnees?.mois_disponibles.length" class="texte-xs texte-doux">Aucune date de début pour cette sélection.</span>
-              <button v-for="m in donnees?.mois_disponibles ?? []" :key="m" type="button" class="puce"
+              <span v-if="!(options?.mois ?? donnees?.mois_disponibles ?? []).length" class="texte-xs texte-doux">Aucune date de début pour cette sélection.</span>
+              <button v-for="m in options?.mois ?? donnees?.mois_disponibles ?? []" :key="m" type="button" class="puce"
                 :class="{ active: choix.mois.includes(m) }" :aria-pressed="choix.mois.includes(m)" @click="basculerMois(m)">
                 <i v-if="choix.mois.includes(m)" class="bi bi-check2" aria-hidden="true" />{{ nomMois(m) }}
               </button>
