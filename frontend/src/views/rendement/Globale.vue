@@ -25,7 +25,7 @@ const toast = useToast()
 const typeMembre = useTypeMembre()
 const choix = reactive({
   typesMembre: [] as (string | number)[],
-  affaires: [] as number[], prestations: [] as number[], projets: [] as number[], taches: [] as number[],
+  affaires: [] as number[], prestations: [] as number[], descriptions: [] as (number | string)[], projets: [] as number[], taches: [] as number[],
   employes: [] as number[], statut: '' as number | '', mois: [] as string[], debut: '', fin: '',
   // Listes à cocher (commentaires complets ; « __sans__ » = Sans commentaire)
   commentaires: [] as string[], commentairesControle: [] as string[],
@@ -40,7 +40,7 @@ const filtres = computed(() => ({
   commentaires: choix.commentaires.length ? JSON.stringify(choix.commentaires) : '',
   commentaires_controle: choix.commentairesControle.length ? JSON.stringify(choix.commentairesControle) : '',
   source: source.valeur.value,
-  affaires: choix.affaires.join(','), prestations: choix.prestations.join(','), projets: choix.projets.join(','),
+  affaires: choix.affaires.join(','), prestations: choix.prestations.join(','), descriptions: choix.descriptions.join(','), projets: choix.projets.join(','),
   taches: choix.taches.join(','), employes: choix.employes.join(','), types_membre: choix.typesMembre.join(','), statut: choix.statut ? String(choix.statut) : '',
   mois: choix.mois.join(','), debut: choix.debut, fin: choix.fin,
 }))
@@ -167,6 +167,7 @@ async function exporter() {
       <aside class="colonne-filtres">
         <ListeCases v-model="choix.affaires" v-model:recherche="synchro.recherches.affaires" titre="Affaires" :options="options?.affaires ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.prestations" v-model:recherche="synchro.recherches.prestations" titre="Prestations" :options="options?.prestations ?? []" />
+        <ListeCases v-model="choix.descriptions" v-model:recherche="synchro.recherches.descriptions" titre="Descriptions" :options="options?.descriptions ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.projets" titre="Projets / Communes" :options="options?.projets ?? []" />
         <ListeCases v-model="choix.taches" titre="Tâches" :options="options?.taches ?? []"
           aide="Seules les tâches cochées comptent dans le temps (aucune : toutes)." />

@@ -143,6 +143,10 @@ def lignes_selection(projet_ids, parametres):
     mois_choisis = {m for m in str(parametres.get('mois') or '').split(',') if len(m) == 7}
     if mois_choisis:
         lignes = [l for l in lignes if l.date_debut and l.date_debut.strftime('%Y-%m') in mois_choisis]
+    # Descriptions cochées (aucune = toutes)
+    descriptions_choisies = set(ids(parametres.get('descriptions')))
+    if descriptions_choisies:
+        lignes = [l for l in lignes if l.description_id in descriptions_choisies]
     # Type de membre (Permanent / Renfort) à la date du travail, d'après l'historique des membres de l'affaire
     annoter_types_membre(lignes)
     types_choisis = {t for t in str(parametres.get('types_membre') or '').split(',') if t in ('PERMANENT', 'RENFORT')}
@@ -448,9 +452,14 @@ def options(user, parametres):
     prestations = {p.prestation_id: p.prestation.nom for p in projets}
     if ids(parametres.get('prestations')):
         projets = projets.filter(prestation_id__in=ids(parametres['prestations']))
-    from marches.models import Statut, Tache
+    from marches.models import Description, Statut, Tache
+    # Descriptions des projets retenus (projets cochés, sinon ceux des affaires / prestations cochées)
+    projets_descriptions = projets.filter(pk__in=ids(parametres['projets'])) if ids(parametres.get('projets')) else projets
+    descriptions = (Description.objects.filter(projet__in=projets_descriptions).select_related('projet')
+                    .order_by('projet__nom', 'numero', 'id'))
     return {
         'affaires': [{'id': a.id, 'nom': f'{a.num_affaire} - {a.nom}' if a.num_affaire else a.nom} for a in affaires],
+        'descriptions': [{'id': d.id, 'nom': d.nom, 'detail': d.projet.nom} for d in descriptions[:2000]],
         'prestations': [{'id': i, 'nom': n} for i, n in sorted(prestations.items(), key=lambda x: x[1])],
         'projets': [{'id': p.id, 'nom': p.nom, 'affaire': p.affaire.nom} for p in projets.order_by('affaire__nom', 'ordre', 'id')],
         'taches': [{'id': t.id, 'nom': t.nom} for t in Tache.objects.order_by('ordre', 'id')],
@@ -846,6 +855,8 @@ def analyse_employes(user, parametres):
 
     parts = dates(filtrer_taches(temps_pointes(parametres, projet_id__in=list(projet_de)), ids(parametres.get('taches'))))
     parts = filtrer_parts_type_membre(parts, parametres)   # Type de membre, à la date de chaque pointage
+    if ids(parametres.get('descriptions')):                  # Descriptions cochées
+        parts = [p for p in parts if p.description_id in set(ids(parametres['descriptions']))]
 
     personnes = {}
     for part in parts:

@@ -10,7 +10,7 @@ import { useSelectionRendement } from '@/store/selectionRendement'
  */
 export function useSynchronisationRendement(choix: { affaires: number[]; prestations: number[] }) {
   const store = useSelectionRendement()
-  const recherches = reactive({ affaires: '', prestations: '' })
+  const recherches = reactive({ affaires: '', prestations: '', descriptions: '' })
 
   // À l'ouverture de la page : reprendre la sélection commune
   if (store.actif) {

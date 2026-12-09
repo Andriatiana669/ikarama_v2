@@ -105,9 +105,9 @@ La grille de votre semaine, une ligne par affaire et par tâche (celle d'autres 
 
 ## Passer une ligne au statut « Livré »
 
-Une ligne ne peut passer au statut « Livré » (celui qui active la note de rendement) que si son **Temps de prod**, son
-**Temps de contrôle**, son **Temps de reprise** (0 est accepté) et sa **Note de qualité** sont renseignés ; le message
-dit ce qui manque. Les lignes à un statut « Ignorer la description sans quantité » ne sont pas concernées.
+Une ligne ne peut passer au statut « Livré » (celui qui active la note de rendement) que si son **Temps de prod** (0 est
+accepté) et sa **Note de qualité** sont renseignés ; le Temps de contrôle et le Temps de reprise sont facultatifs. Le
+message dit ce qui manque. Les lignes à un statut « Ignorer la description sans quantité » ne sont pas concernées.
 
 ## Mes notes (Rendement > Notes)
 

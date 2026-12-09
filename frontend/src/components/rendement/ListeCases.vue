@@ -27,6 +27,15 @@ const nb = computed(() => modele.value.length)
       <button v-if="nb" type="button" class="effacer" :title="`Tout décocher (${nb})`" @click="modele = []">{{ nb }} <i class="bi bi-x" aria-hidden="true" /></button>
     </header>
     <p v-if="aide" class="aide texte-xs texte-doux">{{ aide }}</p>
+    <div v-if="options.length > 1" class="tout">
+      <!-- Avec une recherche : coche ou décoche seulement les éléments trouvés -->
+      <button type="button" class="lien" :disabled="options.filter(filtrer).every((o) => modele.includes(o.id))"
+        @click="modele = [...new Set([...modele, ...options.filter(filtrer).map((o) => o.id)])]">
+        <i class="bi bi-check2-all" aria-hidden="true" /> Tout cocher</button>
+      <button type="button" class="lien" :disabled="!options.filter(filtrer).some((o) => modele.includes(o.id))"
+        @click="modele = modele.filter((id) => !options.filter(filtrer).some((o) => o.id === id))">
+        <i class="bi bi-x-lg" aria-hidden="true" /> Tout décocher</button>
+    </div>
     <ul>
       <li v-for="o in options.filter(filtrer)" :key="o.id">
         <label class="case">
@@ -40,6 +49,9 @@ const nb = computed(() => modele.value.length)
 </template>
 
 <style scoped>
+.tout { display: flex; gap: var(--e3); padding: 0 4px 6px; }
+.tout .lien { border: none; background: none; padding: 0; color: var(--marine-clair); font-size: var(--taille-xs); font-weight: 700; cursor: pointer; }
+.tout .lien:disabled { opacity: 0.4; cursor: default; }
 .liste { display: flex; flex-direction: column; padding: var(--e2); gap: var(--e2); min-width: 0; }
 .recherche { height: 30px; font-size: var(--taille-s); }
 /* Recherche standard dans une colonne : ne s'étire pas en hauteur, prend toute la largeur */

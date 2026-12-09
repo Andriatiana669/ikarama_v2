@@ -27,7 +27,7 @@ const toast = useToast()
 const typeMembre = useTypeMembre()
 const choix = reactive({
   typesMembre: [] as (string | number)[],
-  affaires: [] as number[], prestations: [] as number[],
+  affaires: [] as number[], prestations: [] as number[], descriptions: [] as (number | string)[],
   employes: [] as number[], statut: '' as number | '', mois: [] as string[], debut: '', fin: '',
   // Listes à cocher (commentaires complets ; « __sans__ » = Sans commentaire)
   commentaires: [] as string[], commentairesControle: [] as string[],
@@ -42,7 +42,7 @@ const filtres = computed(() => ({
   commentaires: choix.commentaires.length ? JSON.stringify(choix.commentaires) : '',
   commentaires_controle: choix.commentairesControle.length ? JSON.stringify(choix.commentairesControle) : '',
   source: source.valeur.value,
-  affaires: choix.affaires.join(','), prestations: choix.prestations.join(','),
+  affaires: choix.affaires.join(','), prestations: choix.prestations.join(','), descriptions: choix.descriptions.join(','),
   employes: choix.employes.join(','), types_membre: choix.typesMembre.join(','), statut: choix.statut ? String(choix.statut) : '',
   mois: choix.mois.join(','), debut: choix.debut, fin: choix.fin,
 }))
@@ -185,6 +185,7 @@ async function exporter() {
       <aside class="colonne-filtres">
         <ListeCases v-model="choix.affaires" v-model:recherche="synchro.recherches.affaires" titre="Affaires" :options="options?.affaires ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.prestations" v-model:recherche="synchro.recherches.prestations" titre="Prestations" :options="options?.prestations ?? []" />
+        <ListeCases v-model="choix.descriptions" v-model:recherche="synchro.recherches.descriptions" titre="Descriptions" :options="options?.descriptions ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.employes" titre="Liste des employés"
           :options="(donnees?.liste_employes ?? []).map((e) => ({ id: e.id, nom: e.identifiant }))" aide="Aucun coché : tous." />
         <ListeCases v-model="choix.typesMembre" titre="Type de membre" :options="typeMembre.options" aide="Aucun coché : tous (type à la date du travail)." />

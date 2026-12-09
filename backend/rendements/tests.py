@@ -45,7 +45,10 @@ class FiltreTypeMembreIntegrationTests(TestCase):
         PerimetreFeuille.objects.create(feuille=feuille, affaire=affaire, prestation=prestation)
         synchroniser(feuille)
         LigneFeuille.objects.update(employe=renfort, date_debut=date(2026, 11, 2))
-        noms = lambda types: [e['identifiant'] for e in globale(user, {'types_membre': types, 'source': 'feuilles'})['employes']]
+        noms = lambda types, **autres: [e['identifiant'] for e in globale(user, {'types_membre': types, 'source': 'feuilles', **autres})['employes']]
+        from rendements.analyse import options
+        self.assertEqual([d['nom'] for d in options(user, {})['descriptions']], ['D'])     # filtre Description
+        self.assertEqual(noms('', descriptions='999999'), [])
         self.assertEqual(noms('RENFORT'), [renfort.identifiant])
         self.assertEqual(noms('PERMANENT'), [])
         self.assertEqual(noms(''), [renfort.identifiant])

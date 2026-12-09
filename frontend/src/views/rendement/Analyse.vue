@@ -22,13 +22,13 @@ import UiEtatVide from '@/components/ui/UiEtatVide.vue'
 const toast = useToast()
 const typeMembre = useTypeMembre()
 const choix = reactive({
-  typesMembre: [] as (string | number)[], affaires: [] as number[], prestations: [] as number[], taches: [] as number[], employes: [] as number[], mois: [] as string[] })
+  typesMembre: [] as (string | number)[], affaires: [] as number[], prestations: [] as number[], descriptions: [] as (number | string)[], taches: [] as number[], employes: [] as number[], mois: [] as string[] })
 // Données des feuilles (état commun aux onglets du Rendement)
 const source = useSourceDonnees()
 
 const filtres = computed(() => ({
   source: source.valeur.value,
-  affaires: choix.affaires.join(','), prestations: choix.prestations.join(','), taches: choix.taches.join(','),
+  affaires: choix.affaires.join(','), prestations: choix.prestations.join(','), descriptions: choix.descriptions.join(','), taches: choix.taches.join(','),
   employes: choix.employes.join(','), types_membre: choix.typesMembre.join(','), mois: choix.mois.join(','),
 }))
 const options = ref<OptionsRendement | null>(null)
@@ -145,6 +145,7 @@ async function exporter() {
         </p>
         <ListeCases v-model="choix.affaires" titre="Affaires" :options="options?.affaires ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.prestations" titre="Prestations" :options="options?.prestations ?? []" aide="Aucune cochée : toutes." />
+        <ListeCases v-model="choix.descriptions" titre="Descriptions" :options="options?.descriptions ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.taches" titre="Tâches" :options="options?.taches ?? []" aide="Seules les cochées comptent dans le temps (aucune : toutes)." />
       </aside>
 

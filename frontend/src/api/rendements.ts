@@ -62,6 +62,8 @@ export interface OptionsRendement {
   /** Commentaires complets des lignes de la sélection (« __sans__ » = Sans commentaire) */
   commentaires?: { id: string; nom: string }[]
   commentaires_controle?: { id: string; nom: string }[]
+  /** Descriptions des projets retenus (detail : le projet) */
+  descriptions?: { id: number; nom: string; detail: string }[]
 }
 
 export const analyseRendementApi = {

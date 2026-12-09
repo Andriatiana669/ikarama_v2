@@ -724,11 +724,12 @@ class PassageLivreTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         feuille = self.creer().data
         Feuille.objects.filter(pk=feuille['id']).update(utiliser_criteres=False)
         l1, l2 = LigneFeuille.objects.filter(feuille_id=feuille['id']).order_by('numero')
-        LigneFeuille.objects.filter(pk=l1.pk).update(temps_prod=4, temps_controle=None, temps_reprise=0)
+        LigneFeuille.objects.filter(pk=l1.pk).update(temps_prod=None, temps_controle=None, temps_reprise=None)
         reponse = self.client.patch(f'/api/gsheets/lignes/{l1.id}/', {'statut': livre.id})
         self.assertEqual(reponse.status_code, 400)
-        self.assertIn('Temps de contrôle', str(reponse.data))
-        LigneFeuille.objects.filter(pk=l1.pk).update(temps_controle=0)                     # 0 compte comme une donnée
+        self.assertIn('Temps de prod', str(reponse.data))
+        self.assertNotIn('Temps de contrôle', str(reponse.data))                          # contrôle et reprise : facultatifs
+        LigneFeuille.objects.filter(pk=l1.pk).update(temps_prod=4, temps_reprise=0)        # contrôle vide : accepté
         self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l1.id}/', {'statut': livre.id}).status_code, 200)
         # Ligne à un statut « Ignorer sans quantité » : pas de contrôle
         ignore = Statut.objects.create(nom='Sans objet', ignorer_sans_quantite=True)

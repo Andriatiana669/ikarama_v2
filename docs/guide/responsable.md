@@ -172,6 +172,12 @@ moyenne** sur le projet (bon, moyen, faible). Les messages et les seuils se règ
 livraison** ; un message est tiré au hasard dans la catégorie. Un clic sur la notification « 🎉 … est livré ! » rouvre
 la fenêtre à tout moment.
 
+## Le Rendement : filtre Descriptions
+
+Dans les cinq onglets du Rendement, la liste **Descriptions** (avec le projet entre parenthèses) filtre les données sur
+les descriptions cochées (aucune = toutes). Chaque liste de filtres a **Tout cocher** et **Tout décocher** ; avec une
+recherche en cours, ils ne concernent que les éléments trouvés.
+
 ## Le Rendement : permanents et renforts
 
 Dans Globale, Évolution, Analyse, Réel vs Objectif et Évaluation Employé, la liste **Type de membre** (Permanent,

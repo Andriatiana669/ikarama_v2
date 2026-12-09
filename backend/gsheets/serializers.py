@@ -393,8 +393,8 @@ class LigneSerializer(serializers.ModelSerializer):
 
     def _verifier_passage_livre(self, ligne, donnees):
         """
-        Passage au statut « Livré » (celui qui active la note de rendement) refusé s'il manque le Temps de prod, le
-        Temps de contrôle, le Temps de reprise (vides ; 0 compte comme une donnée) ou la Note de qualité.
+        Passage au statut « Livré » (celui qui active la note de rendement) refusé s'il manque le Temps de prod (vide ;
+        0 compte comme une donnée) ou la Note de qualité. Temps de contrôle et Temps de reprise : facultatifs.
         Les lignes à un statut « Ignorer la description sans quantité » échappent à ce contrôle.
         """
         import copy
@@ -410,8 +410,7 @@ class LigneSerializer(serializers.ModelSerializer):
         for champ in ('temps_prod', 'temps_controle', 'temps_reprise', 'nb_reprises'):
             if champ in donnees:
                 setattr(apres, champ, donnees[champ])
-        manquants = [libelle for champ, libelle in (('temps_prod', 'Temps de prod'), ('temps_controle', 'Temps de contrôle'),
-                                                    ('temps_reprise', 'Temps de reprise')) if getattr(apres, champ) is None]
+        manquants = ['Temps de prod'] if apres.temps_prod is None else []
         note = self.get_note_qualite(apres)
         if (note in (None, '') and not donnees.get('notes')):
             manquants.append('Note de qualité')
