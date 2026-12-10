@@ -731,10 +731,23 @@ class PassageLivreTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertNotIn('Temps de contrôle', str(reponse.data))                          # contrôle et reprise : facultatifs
         LigneFeuille.objects.filter(pk=l1.pk).update(temps_prod=4, temps_reprise=0)        # contrôle vide : accepté
         self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l1.id}/', {'statut': livre.id}).status_code, 200)
-        # Ligne à un statut « Ignorer sans quantité » : pas de contrôle
+        # Exception : Statut de contrôle « Ignorer sans quantité » (et non plus le Statut)
         ignore = Statut.objects.create(nom='Sans objet', ignorer_sans_quantite=True)
-        LigneFeuille.objects.filter(pk=l2.pk).update(statut=ignore)
-        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l2.id}/', {'statut': livre.id}).status_code, 200)
+        LigneFeuille.objects.filter(pk=l2.pk).update(statut=ignore, statut_controle=None, temps_prod=None)
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l2.id}/', {'statut': livre.id}).status_code, 400)   # Statut : plus d'exception
+        LigneFeuille.objects.filter(pk=l2.pk).update(statut=None, statut_controle=ignore)
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l2.id}/', {'statut': livre.id}).status_code, 200)   # Statut de contrôle : exception
+        # Statut de contrôle envoyé dans le même enregistrement
+        LigneFeuille.objects.filter(pk=l2.pk).update(statut=None, statut_controle=None)
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l2.id}/', {'statut': livre.id, 'statut_controle': ignore.id}).status_code, 200)
+        # Ligne dont le Statut de contrôle a « Ignorer sans quantité » : pas de contrôle non plus
+        l3 = LigneFeuille.objects.filter(feuille_id=feuille['id']).exclude(pk__in=[l1.pk, l2.pk]).first()
+        if l3 is None:
+            LigneFeuille.objects.filter(pk=l2.pk).update(statut=None, statut_controle=ignore, temps_prod=None)
+            l3 = LigneFeuille.objects.get(pk=l2.pk)
+        else:
+            LigneFeuille.objects.filter(pk=l3.pk).update(statut_controle=ignore, temps_prod=None)
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{l3.id}/', {'statut': livre.id}).status_code, 200)
         # Exporter tout : un onglet par feuille (nom de la feuille), ou un tableau avec la colonne Feuille
         classeur = load_workbook(io.BytesIO(self.client.get('/api/gsheets/feuilles/exporter-tout/').content))
         self.assertEqual(classeur.sheetnames, [Feuille.objects.get(pk=feuille['id']).nom[:31]])

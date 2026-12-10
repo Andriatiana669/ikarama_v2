@@ -511,3 +511,26 @@ class Felicitation(models.Model):
         verbose_name_plural = 'Félicitations'
         ordering = ['cree_le', 'id']
         constraints = [models.UniqueConstraint(fields=['projet', 'employe'], name='felicitation_unique')]
+
+
+class HistoriqueMarche(models.Model):
+    """Marchés > Ajouter un marché : qui a créé, modifié ou supprimé une affaire, une prestation, un projet, une description."""
+    AFFAIRE, PRESTATION, PROJET, DESCRIPTION = 'AFFAIRE', 'PRESTATION', 'PROJET', 'DESCRIPTION'
+    TYPES = [(AFFAIRE, 'Affaire'), (PRESTATION, 'Prestation'), (PROJET, 'Projet / Commune'), (DESCRIPTION, 'Description')]
+    CREATION, MODIFICATION, SUPPRESSION = 'CREATION', 'MODIFICATION', 'SUPPRESSION'
+    ACTIONS = [(CREATION, 'Créé(e)'), (MODIFICATION, 'Modifié(e)'), (SUPPRESSION, 'Supprimé(e)')]
+    type_objet = models.CharField(max_length=12, choices=TYPES)
+    objet_id = models.PositiveIntegerField()
+    objet_nom = models.CharField(max_length=300, blank=True, default='')
+    affaire_id_historique = models.PositiveIntegerField(null=True, blank=True, db_index=True)   # affaire concernée (projets, descriptions)
+    action = models.CharField(max_length=12, choices=ACTIONS)
+    changements = models.JSONField(default=list, blank=True)   # [{champ, libelle, ancien, nouveau}]
+    auteur = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    date = models.DateTimeField(auto_now_add=True)
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Historique du Marché'
+        verbose_name_plural = 'Historique du Marché'
+        ordering = ['-date', '-id']
+        indexes = [models.Index(fields=['type_objet', 'objet_id'])]

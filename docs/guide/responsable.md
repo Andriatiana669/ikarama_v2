@@ -128,6 +128,14 @@ sans note compte pour 0). Filtres Affaires, Prestations, Projets / Communes et L
 comme celui des feuilles (filtres par classe de note, colonnes, recherche, pagination, export) ; l'œil détaille le calcul. Par défaut,
 chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendement > Notes »).
 
+## Historique du Marché
+
+Dans Marchés > Ajouter un marché, l'icône 📄 (« Historique ») d'une affaire, d'une prestation, d'un projet / commune ou
+d'une description montre qui l'a **créé**, **modifié** ou **supprimé**, quand, et quels champs ont changé (ancienne →
+nouvelle valeur), y compris les responsables, membres et rendements objectifs. Pour une affaire, la case « Inclure ses
+projets / communes et leurs descriptions » donne l'historique complet. Tous les changements sont enregistrés, quelle que
+soit leur source (formulaire, import, transfert, quantité changée depuis un pointage, recalcul Report DT).
+
 ## Transférer un projet / une commune vers une autre prestation
 
 Dans Marchés > Ajouter un marché, l'icône ⇄ d'un projet le transfère vers une autre prestation de l'affaire, **sans

@@ -20,7 +20,10 @@ class JetonAuthentication(BaseAuthentication):
 
         jeton = entete[1].decode('utf-8', errors='ignore')
         identite = identite_depuis_jeton(jeton)
-        return utilisateur_depuis_identite(identite), jeton
+        utilisateur = utilisateur_depuis_identite(identite)
+        from ikarama.contexte import definir_utilisateur
+        definir_utilisateur(utilisateur)   # auteur des historiques enregistrés pendant cette requête
+        return utilisateur, jeton
 
     def authenticate_header(self, request):
         # Permet à DRF de répondre 401 (et non 403) quand le jeton manque

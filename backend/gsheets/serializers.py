@@ -395,7 +395,8 @@ class LigneSerializer(serializers.ModelSerializer):
         """
         Passage au statut « Livré » (celui qui active la note de rendement) refusé s'il manque le Temps de prod (vide ;
         0 compte comme une donnée) ou la Note de qualité. Temps de contrôle et Temps de reprise : facultatifs.
-        Les lignes à un statut « Ignorer la description sans quantité » échappent à ce contrôle.
+        Exception : une ligne dont le STATUT DE CONTRÔLE a la case « Ignorer la description sans quantité » échappe
+        à ce contrôle (le statut de contrôle envoyé dans le même enregistrement compte).
         """
         import copy
 
@@ -404,7 +405,8 @@ class LigneSerializer(serializers.ModelSerializer):
         livre = Statut.pour_note_rendement()
         if nouveau is None or livre is None or nouveau.pk != livre.pk or ligne.statut_id == livre.pk:
             return
-        if ligne.statut_id and ligne.statut.ignorer_sans_quantite:
+        statut_controle = donnees['statut_controle'] if 'statut_controle' in donnees else ligne.statut_controle
+        if statut_controle is not None and statut_controle.ignorer_sans_quantite:
             return
         apres = copy.copy(ligne)
         for champ in ('temps_prod', 'temps_controle', 'temps_reprise', 'nb_reprises'):

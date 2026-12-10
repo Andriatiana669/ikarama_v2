@@ -9,6 +9,7 @@ from .suivi_membres import AffairesTypeMembreView, ExportTypeMembreView, TypeMem
 from .tableau_suivi import ExportTableauSuiviView, TableauSuiviView
 from .vues_felicitations import (FelicitationVueView, MesFelicitationsView, MessagesView, MessageView,
                                  ParametresLivrableView, ParametresMessagesView)
+from .historique import HistoriqueMarcheView
 from .livrable import BasculerLivrableView, ExportLivrablesView, JournalLivrableView, LivrablesView
 from .tableau_livraison import (MODULES as TABLEAUX_LIVRAISON, AgencesView, DonneesView, DonneeView, ExportTableauLivraisonView,
                                 HistoriqueSharepointView, ModifierSharepointView, ParametresTableauLivraisonView,
@@ -26,6 +27,7 @@ router.register('configurations-responsables', ConfigurationResponsablesViewSet,
 urlpatterns = [
     path('duree-estimative/', DureeEstimativeView.as_view(), name='duree-estimative'),
     path('livrables/', LivrablesView.as_view(), name='livrables'),
+    path('historique/', HistoriqueMarcheView.as_view(), name='historique-marche'),
     path('livrables/parametres/', ParametresLivrableView.as_view(), name='livrables-parametres'),
     path('felicitations/', MesFelicitationsView.as_view(), name='felicitations'),
     path('felicitations/<int:pk>/vue/', FelicitationVueView.as_view(), name='felicitation-vue'),

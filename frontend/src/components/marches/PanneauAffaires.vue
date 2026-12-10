@@ -5,6 +5,7 @@
          archives : affaires archivées, avec « Désarchiver »
 -->
 <script setup lang="ts">
+import HistoriqueMarche from '@/components/marches/HistoriqueMarche.vue'
 import UiModale from '@/components/ui/UiModale.vue'
 import { agencesApi } from '@/api'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -169,6 +170,9 @@ const champs: ChampFormulaire[] = [
 ]
 // Paramètres > Autorisation : Ajouter un marché (affaires en cours) et Archives
 const auth = useAuthStore()
+// Historique du Marché (création, modifications, suppression) de l'affaire
+const historiqueMarche = ref<{ id: number; nom: string } | null>(null)
+const historiqueMarcheOuvert = computed({ get: () => !!historiqueMarche.value, set: (v) => { if (!v) historiqueMarche.value = null } })
 </script>
 
 <template>
@@ -225,6 +229,7 @@ const auth = useAuthStore()
     <template #cellule-cree_par="{ ligne }"><UiEmploye :employe="ligne.cree_par_details" sans-matricule /></template>
     <template #cellule-cree_le="{ ligne }"><span class="nowrap">{{ formatDateHeure(ligne.cree_le) }}</span></template>
     <template #actions-ligne="{ ligne }">
+      <UiBouton variante="fantome" icone="journal-text" petit icone-seule @click.stop="historiqueMarche = { id: ligne.id, nom: ligne.num_affaire ? `${ligne.num_affaire} - ${ligne.nom}` : ligne.nom }">Historique</UiBouton>
       <UiBouton variante="fantome" icone="clock-history" petit icone-seule @click.stop="ouvrirHistorique(ligne)">Historique des membres</UiBouton>
       <template v-if="mode === 'gestion'">
         <UiBouton v-if="auth.peut('modifier', 'marches_affaires')" variante="fantome" icone="pencil" petit icone-seule @click="edition.ouvrir(ligne)">Modifier</UiBouton>
@@ -283,6 +288,7 @@ const auth = useAuthStore()
       </li>
     </ul>
   </UiModale>
+  <HistoriqueMarche v-model="historiqueMarcheOuvert" type="affaire" :id="historiqueMarche?.id ?? null" :nom="historiqueMarche?.nom ?? ''" />
 </template>
 
 <style scoped>

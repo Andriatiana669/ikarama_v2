@@ -194,3 +194,10 @@ export const felicitationsApi = {
   enregistrerParametres: async (d: { actif?: boolean; seuil_bon?: number; seuil_moyen?: number }) =>
     (await apiClient.put('/marches/messages-livraison/parametres/', d)).data,
 }
+
+// Historique du Marché : qui a créé, modifié ou supprimé une affaire, une prestation, un projet, une description
+export interface EntreeHistoriqueMarche { date: string; type: string; objet: string; action: string; code_action: string; auteur: string
+  changements: { champ: string; libelle: string; ancien: string; nouveau: string }[] }
+export const historiqueMarcheApi = async (type: 'affaire' | 'prestation' | 'projet' | 'description', id: Identifiant, contenu = false)
+  : Promise<EntreeHistoriqueMarche[]> =>
+  (await apiClient.get('/marches/historique/', { params: { type, id, ...(contenu ? { contenu: 1 } : {}) } })).data

@@ -6,6 +6,7 @@ import json
 from datetime import datetime
 
 from django.test import TestCase
+from django.utils import timezone
 
 from authentification.tests import AuthentifieMixin
 from utilisateurs.models import Employe
@@ -778,3 +779,42 @@ class TransfertProjetTests(AuthentifieMixin, TestCase):
                                           format='json').status_code, 400)
         self.client.post(f'/api/marches/projets/{projet.id}/transferer/', {'prestation': a.id, 'rendement': objectif_a.id}, format='json')
         self.assertEqual(LigneFeuille.objects.get(description=description).feuille_id, feuille_a.id)
+
+
+
+class HistoriqueMarcheTests(AuthentifieMixin, TestCase):
+    def test_historique(self):
+        """Création, modification (champs changés), membres, rendements, suppression ; auteur ; regroupement."""
+        from datetime import timedelta
+
+        from marches.models import HistoriqueMarche
+        self.client.get('/api/auth/moi/')
+        User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        moi = Employe.objects.get(code_barre='PR00001')
+        prestation = self.client.post('/api/marches/prestations/', {'nom': 'Saisie', 'unite': 'fiches', 'valeurs_rendement': ['100']}).data
+        affaire = self.client.post('/api/marches/affaires/', {'nom': 'Recensement', 'responsables': [moi.id], 'membres_permanents': [moi.id]},
+                                   format='json').data
+        historique = lambda t, i, **p: self.client.get('/api/marches/historique/', {'type': t, 'id': i, **p}).data
+        creation = historique('affaire', affaire['id'])
+        self.assertEqual(len(creation), 1)                                       # création + membres : une seule entrée
+        self.assertEqual((creation[0]['action'], creation[0]['auteur']), ('Créé(e)', moi.identifiant))
+        self.assertIn('Membres', [c['libelle'] for c in creation[0]['changements']])
+        HistoriqueMarche.objects.update(modifie_le=timezone.now() - timedelta(minutes=5))   # plus de regroupement
+        self.client.patch(f"/api/marches/affaires/{affaire['id']}/", {'nom': 'Recensement 2026'}, format='json')
+        derniere = historique('affaire', affaire['id'])[0]
+        self.assertEqual((derniere['action'], derniere['changements'][0]['ancien'], derniere['changements'][0]['nouveau']),
+                         ('Modifié(e)', 'Recensement', 'Recensement 2026'))
+        # Prestation : création avec son rendement
+        self.assertTrue(any('+ 100 / j' in c['nouveau'] for h in historique('prestation', prestation['id']) for c in h['changements']))
+        # Projet et description : dans l'historique de l'affaire (contenu=1), suppression comprise
+        self.client.post(f"/api/marches/affaires/{affaire['id']}/prestations/", {'prestation': prestation['id'], 'coche': True})
+        projet = self.client.post('/api/marches/projets/', {'affaire': affaire['id'], 'prestation': prestation['id'], 'nom': 'Commune 1',
+                                                            'rendement': prestation['rendements'][0]['id']}).data
+        description = self.client.post('/api/marches/descriptions/', {'projet': projet['id'], 'nom': 'Ménages', 'quantite': '600'}).data
+        HistoriqueMarche.objects.update(modifie_le=timezone.now() - timedelta(minutes=5))
+        self.client.patch(f"/api/marches/descriptions/{description['id']}/", {'quantite': '650'}, format='json')
+        self.assertEqual(historique('description', description['id'])[0]['changements'][0]['nouveau'], '650')
+        self.client.delete(f"/api/marches/descriptions/{description['id']}/")
+        contenu = historique('affaire', affaire['id'], contenu=1)
+        self.assertIn(('Description', 'Supprimé(e)'), [(h['type'], h['action']) for h in contenu])
+        self.assertIn('Projet / Commune', [h['type'] for h in contenu])

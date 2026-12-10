@@ -90,6 +90,8 @@ class AccesModule(BasePermission):
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
             return False
+        from ikarama.contexte import definir_utilisateur
+        definir_utilisateur(request.user)   # auteur des historiques (aussi quand l'authentification est simulée)
         # 1. Accès au site (règles de Paramètres > Accès au site)
         if getattr(view, 'controle_acces_site', True):
             verifier_acces_site(request.user)

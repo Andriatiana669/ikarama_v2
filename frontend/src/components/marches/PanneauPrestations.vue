@@ -4,6 +4,7 @@
   les prestations concernées ; un clic sur une prestation cochée ouvre ses Projets/Communes.
 -->
 <script setup lang="ts">
+import HistoriqueMarche from '@/components/marches/HistoriqueMarche.vue'
 import { useAuthStore } from '@/store/auth'
 import { computed, ref } from 'vue'
 import { affairesApi, prestationsApi } from '@/api'
@@ -99,6 +100,9 @@ function peutChoisir(prestation: Prestation) {
 }
 // Paramètres > Autorisation : boutons affichés selon les droits
 const auth = useAuthStore()
+// Historique (création, modifications, suppression) de l'élément
+const historique = ref<{ id: number; nom: string } | null>(null)
+const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => { if (!v) historique.value = null } })
 </script>
 
 <template>
@@ -153,6 +157,7 @@ const auth = useAuthStore()
       <span :title="ligne.temps ? 'Temps de prod + contrôle + reprise (feuilles)' : undefined">{{ ligne.temps ? `${formatNombre(ligne.temps)} h` : '—' }}</span>
     </template>
     <template v-if="!lecture" #actions-ligne="{ ligne }">
+      <UiBouton variante="fantome" icone="journal-text" petit icone-seule @click.stop="historique = { id: ligne.id, nom: ligne.nom }">Historique</UiBouton>
       <UiBouton v-if="auth.peut('modifier', 'marches_prestations')" variante="fantome" icone="pencil" petit icone-seule @click="edition.ouvrir(ligne)">Modifier</UiBouton>
       <UiBouton v-if="auth.peut('supprimer', 'marches_prestations')" variante="fantome" icone="trash" petit icone-seule @click="edition.supprimer(ligne, ligne.nom)">Supprimer</UiBouton>
     </template>
@@ -173,6 +178,7 @@ const auth = useAuthStore()
     :valeurs-initiales="edition.valeursInitiales.value"
     :enregistrer="edition.enregistrer"
   />
+  <HistoriqueMarche v-model="historiqueOuvert" type="prestation" :id="historique?.id ?? null" :nom="historique?.nom ?? ''" />
 </template>
 
 <style scoped>

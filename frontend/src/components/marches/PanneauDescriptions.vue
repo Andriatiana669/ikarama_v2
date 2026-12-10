@@ -5,6 +5,7 @@
   lecture (Mes marchés) : consultation seulement.
 -->
 <script setup lang="ts">
+import HistoriqueMarche from '@/components/marches/HistoriqueMarche.vue'
 import { useAuthStore } from '@/store/auth'
 import { computed, ref } from 'vue'
 import { descriptionsApi } from '@/api'
@@ -80,6 +81,9 @@ const champs = computed<ChampFormulaire[]>(() => [
 const titre = computed(() => (props.projet ? `Descriptions – ${props.projet.nom}` : 'Descriptions'))
 // Paramètres > Autorisation : boutons affichés selon les droits
 const auth = useAuthStore()
+// Historique (création, modifications, suppression) de l'élément
+const historique = ref<{ id: number; nom: string } | null>(null)
+const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => { if (!v) historique.value = null } })
 </script>
 
 <template>
@@ -115,6 +119,7 @@ const auth = useAuthStore()
     </template>
     <template #cellule-statut="{ ligne }"><StatutSuivi :statut="ligne.statut" /></template>
     <template v-if="!lecture" #actions-ligne="{ ligne }">
+      <UiBouton variante="fantome" icone="journal-text" petit icone-seule @click.stop="historique = { id: ligne.id, nom: ligne.nom }">Historique</UiBouton>
       <UiBouton v-if="auth.peut('modifier', 'marches_descriptions')" variante="fantome" icone="pencil" petit icone-seule @click="edition.ouvrir(ligne as DescriptionProjet)">Modifier</UiBouton>
       <UiBouton v-if="auth.peut('supprimer', 'marches_descriptions')" variante="fantome" icone="trash" petit icone-seule @click="edition.supprimer(ligne as DescriptionProjet, ligne.nom)">Supprimer</UiBouton>
     </template>
@@ -127,6 +132,7 @@ const auth = useAuthStore()
     :valeurs-initiales="edition.valeursInitiales.value"
     :enregistrer="edition.enregistrer"
   />
+  <HistoriqueMarche v-model="historiqueOuvert" type="description" :id="historique?.id ?? null" :nom="historique?.nom ?? ''" />
 </template>
 
 <style scoped>

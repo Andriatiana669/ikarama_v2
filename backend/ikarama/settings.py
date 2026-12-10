@@ -98,6 +98,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'ikarama.contexte.ContexteRequeteMiddleware',   # auteur des historiques, remis à zéro à chaque requête
 ]
 
 ROOT_URLCONF = 'ikarama.urls'

@@ -17,3 +17,7 @@ class MarchesConfig(AppConfig):
             verifier_livraison(instance)
 
         post_save.connect(apres_ligne, sender=LigneFeuille, dispatch_uid='felicitations_livraison', weak=False)
+
+        # Historique du Marché (affaires, prestations, projets, descriptions)
+        from .historique import brancher
+        brancher()

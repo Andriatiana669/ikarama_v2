@@ -1,5 +1,6 @@
 <!-- Projets / Communes d'une affaire, pour une prestation cochée. Un clic ouvre ses Descriptions. -->
 <script setup lang="ts">
+import HistoriqueMarche from '@/components/marches/HistoriqueMarche.vue'
 import { useToast } from '@/composables/useToast'
 import ChoixRecherche from '@/components/formulaires/ChoixRecherche.vue'
 import UiModale from '@/components/ui/UiModale.vue'
@@ -133,6 +134,9 @@ const champs = computed<ChampFormulaire[]>(() => [
 const titre = computed(() => (props.prestation ? `Projets / Communes – ${props.prestation.nom}` : 'Projets / Communes'))
 // Paramètres > Autorisation : boutons affichés selon les droits
 const auth = useAuthStore()
+// Historique (création, modifications, suppression) de l'élément
+const historique = ref<{ id: number; nom: string } | null>(null)
+const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => { if (!v) historique.value = null } })
 </script>
 
 <template>
@@ -173,6 +177,7 @@ const auth = useAuthStore()
       <span :title="ligne.temps ? 'Temps de prod + contrôle + reprise (feuilles)' : undefined">{{ ligne.temps ? `${formatNombre(ligne.temps)} h` : '—' }}</span>
     </template>
     <template v-if="!lecture" #actions-ligne="{ ligne }">
+      <UiBouton variante="fantome" icone="journal-text" petit icone-seule @click.stop="historique = { id: ligne.id, nom: ligne.nom }">Historique</UiBouton>
       <UiBouton v-if="auth.peut('modifier', 'marches_projets')" variante="fantome" icone="pencil" petit icone-seule @click="edition.ouvrir(ligne)">Modifier</UiBouton>
       <UiBouton v-if="auth.peut('modifier', 'marches_projets')" variante="fantome" icone="arrow-left-right" petit icone-seule
         @click.stop="ouvrirTransfert(ligne)">Transférer vers une autre prestation</UiBouton>
@@ -209,6 +214,7 @@ const auth = useAuthStore()
       </div>
     </div>
   </UiModale>
+  <HistoriqueMarche v-model="historiqueOuvert" type="projet" :id="historique?.id ?? null" :nom="historique?.nom ?? ''" />
 </template>
 
 <style scoped>
