@@ -315,8 +315,11 @@ URL_APPLICATION = os.getenv('URL_APPLICATION', 'http://localhost:4002').rstrip('
 ASGI_APPLICATION = 'ikarama.asgi.application'
 REDIS_URL = os.getenv('REDIS_URL', '').strip()
 if REDIS_URL:
-    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels_redis.core.RedisChannelLayer', 'CONFIG': {'hosts': [REDIS_URL]}}}
+    # Délai de lecture plus long que l'attente bloquante de channels_redis (voir ikarama/redis_config.py)
+    from ikarama.redis_config import couche_redis
+    CHANNEL_LAYERS = {'default': couche_redis(REDIS_URL)}
     # Le même Redis sert de cache partagé (présences dans les feuilles, entre tous les processus)
-    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': REDIS_URL}}
+    # Cache tolérant : Redis s'il répond en moins d'une seconde, sinon un cache en mémoire (jamais d'erreur 500)
+    CACHES = {'default': {'BACKEND': 'ikarama.cache_tolerant.CacheTolerant', 'LOCATION': REDIS_URL}}
 else:
     CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}

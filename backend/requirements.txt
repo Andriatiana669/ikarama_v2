@@ -15,4 +15,6 @@ gunicorn==26.0.0
 channels==4.3.2
 daphne==4.2.3
 channels-redis==4.3.0
+# Fixée : redis 8 lit par défaut avec un délai de 5 s (voir ikarama/redis_config.py)
+redis==8.2.0
 tzdata==2025.3

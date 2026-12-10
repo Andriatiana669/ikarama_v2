@@ -142,3 +142,29 @@ ce fichier, le recopier une fois sur le serveur :
 sudo cp /home/user/projets/ikarama_v2/deploiement/nginx-ikarama.conf /etc/nginx/sites-available/ikarama
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+## Dépannage : « Timeout reading from 127.0.0.1:6379 » (Redis)
+
+**Cause trouvée (décembre 2026)** : la bibliothèque redis 8 lit par défaut avec un délai de 5 s, exactement la durée
+d'attente du temps réel (channels_redis) : sans message, la lecture était abandonnée juste avant la réponse de Redis,
+toutes les 5 s pour chaque page ouverte. Corrigé : délai de lecture de 15 s (`ikarama/redis_config.py`) et version de
+redis fixée dans `requirements.txt`. Autre cause possible, vue le même jour : un **disque plein** (Redis répond alors
+`MISCONF` à `redis-cli ping`) ; Redis n'a pas besoin d'écrire sur le disque pour Ikarama :
+`redis-cli config set save "" && redis-cli config set stop-writes-on-bgsave-error no && redis-cli config rewrite`.
+
+
+Redis (port 6379) sert au temps réel et au cache. Depuis la version « cache tolérant », une lenteur ou un arrêt de Redis
+ne provoque plus d'erreur 500 : le cache passe en mémoire (avertissement « Redis ne répond pas » dans le journal) ; seul
+le temps réel se coupe, et les pages se reconnectent seules (rattrapage toutes les 30 s / 1 min).
+
+Pour trouver pourquoi Redis ne répond pas :
+
+```bash
+systemctl status redis-server --no-pager          # actif ? redémarré récemment ?
+redis-cli ping                                    # doit répondre PONG immédiatement
+redis-cli --latency                               # quelques ms attendues (Ctrl+C pour arrêter)
+redis-cli info persistence | grep -E "rdb_last_bgsave_status|rdb_bgsave_in_progress"
+free -h && df -h /                                # mémoire et disque disponibles
+sudo journalctl -u redis-server --since "1 hour ago" --no-pager | tail -n 40
+sudo journalctl -k --since "1 hour ago" --no-pager | grep -iE "soft lockup|rcu|oom"   # la VM se fige-t-elle ?
+```
