@@ -111,22 +111,33 @@ npm run build
 
 # --------------------------------------------------------------------------------------------
 etape "8. Redémarrage"
-if [ -n "$SERVICE" ] && command -v systemctl >/dev/null && systemctl cat "$SERVICE.service" >/dev/null 2>&1; then
-  sudo -n systemctl restart "$SERVICE" || echec "redémarrage refusé : ajoutez la règle sudo de docs/CI-CD.md (étape 6)"
-  sleep 3
-  systemctl is-active --quiet "$SERVICE" || echec "le service $SERVICE ne tourne pas : journalctl -u $SERVICE -n 50"
-  echo "Service $SERVICE redémarré."
-else
-  if [ -z "$SERVICE" ]; then echo "Redémarrage désactivé (IKARAMA_SERVICE vide)."; else echo "Service « $SERVICE » pas encore installé : voir docs/CI-CD.md (étape 5). Code et base sont à jour."; fi
-fi
+# Un ou plusieurs services : redémarrés L'UN APRÈS L'AUTRE (avec plusieurs processus, le site reste disponible)
+REDEMARRES=""
+for service in $SERVICE; do
+  if command -v systemctl >/dev/null && systemctl cat "$service.service" >/dev/null 2>&1; then
+    sudo -n systemctl restart "$service" || echec "redémarrage de $service refusé : ajoutez la règle sudo de docs/CI-CD.md (étape 6)"
+    sleep 3
+    systemctl is-active --quiet "$service" || echec "le service $service ne tourne pas : journalctl -u $service -n 50"
+    echo "Service $service redémarré."
+    REDEMARRES="$REDEMARRES $service"
+  else
+    echo "Service « $service » pas encore installé : voir docs/CI-CD.md (étape 5). Code et base sont à jour."
+  fi
+done
+[ -z "$SERVICE" ] && echo "Redémarrage désactivé (IKARAMA_SERVICE vide)."
 
 # --------------------------------------------------------------------------------------------
 etape "9. Vérification"
-if [ -n "$SERVICE" ] && command -v curl >/dev/null && systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
-  code="$(curl -s -o /dev/null -w '%{http_code}' "$URL_SANTE" || true)"
-  case "$code" in 200|301|302) echo "Ikarama répond ($code sur $URL_SANTE).";;
-    *) echec "Ikarama ne répond pas correctement ($code sur $URL_SANTE) : journalctl -u $SERVICE -n 50";; esac
+if command -v curl >/dev/null; then
+  for service in $REDEMARRES; do
+    # ikarama@4001 -> port 4001 ; ikarama -> l'adresse IKARAMA_URL_SANTE
+    case "$service" in *@*) url="http://127.0.0.1:${service#*@}/admin/login/";; *) url="$URL_SANTE";; esac
+    code="$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)"
+    case "$code" in 200|301|302) echo "$service répond ($code sur $url).";;
+      *) echec "$service ne répond pas correctement ($code sur $url) : journalctl -u $service -n 50";; esac
+  done
 fi
+
 
 echo "$(date -Iseconds) $(cd "$SOURCE" && git rev-parse --short HEAD 2>/dev/null || echo '?')" >> "$MARQUEUR"
 etape "Déploiement terminé dans $DOSSIER"

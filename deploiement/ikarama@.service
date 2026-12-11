@@ -1,0 +1,20 @@
+# deploiement/ikarama@.service — PLUSIEURS processus Ikarama (centaines d'utilisateurs), un par port :
+#   ikarama@4000, ikarama@4001, ikarama@4002, ikarama@4003 (voir docs/DEPLOIEMENT.md, « Plusieurs processus »).
+# Redis est OBLIGATOIRE dans ce mode (temps réel et cache partagés entre les processus : REDIS_URL dans .env).
+# Installer : sudo cp deploiement/ikarama@.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#             sudo systemctl disable --now ikarama        (l'ancien service à un seul processus)
+#             for p in 4000 4001 4002 4003; do sudo systemctl enable --now ikarama@$p; done
+[Unit]
+Description=Ikarama, processus du port %i (Daphne : HTTP et WebSocket)
+After=network.target postgresql.service redis-server.service
+Wants=redis-server.service
+
+[Service]
+User=user
+WorkingDirectory=/home/user/projets/ikarama_v2/backend
+ExecStart=/home/user/projets/ikarama_v2/backend/venv/bin/daphne -b 127.0.0.1 -p %i ikarama.asgi:application
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

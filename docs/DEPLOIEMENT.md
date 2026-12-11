@@ -159,3 +159,53 @@ Branches : `develop` déploie le serveur de test, `main` la production.
 - Base : `pg_dump -Fc ikarama > ikarama.dump` ; restauration : `pg_restore -c -d ikarama ikarama.dump`.
 - Conserver aussi le fichier `.env` (en lieu sûr : il contient les secrets).
 - Tester une restauration de temps en temps, sur un autre serveur.
+
+## 9. Nouveau serveur : liste de contrôle
+
+Tout ce qui concerne **Ikarama** (code, dépendances, configuration Django, délais Redis, cache tolérant) est dans le
+dépôt et s'installe à chaque déploiement. Sur un **nouveau serveur**, seuls les réglages **du système** sont à refaire :
+
+1. **Disque** : vérifier que tout l'espace est utilisé (`sudo vgs` : si `VFree` > 0,
+   `sudo lvextend -l +100%FREE -r /dev/ubuntu-vg/ubuntu-lv`).
+2. **Journaux système** limités : `SystemMaxUse=500M` dans `/etc/systemd/journald.conf`, puis
+   `sudo systemctl restart systemd-journald`.
+3. **PostgreSQL** : base et utilisateur (section 2), restauration d'une sauvegarde si besoin (section 8).
+4. **Redis** (facultatif, voir section 4) : `sudo apt install redis-server`, puis sans écriture sur le disque :
+   `redis-cli config set save "" && redis-cli config set stop-writes-on-bgsave-error no && redis-cli config rewrite`.
+   Sans Redis : laisser `REDIS_URL` vide (un seul processus Daphne).
+5. **`.env`** : recopier celui de l'ancien serveur et adapter `HOTE`, `FRONTEND_URL`, `ALLOWED_HOSTS`, la base,
+   `REDIS_URL` (jamais dans Git).
+6. **Service** `ikarama` (section 4), **nginx** (section 5, avec `deploiement/nginx-ikarama.conf`), **pare-feu**
+   (port 4002), **tâches planifiées** (section 6).
+7. **CI/CD** : installer le runner GitHub sur le nouveau serveur (voir `docs/CI-CD.md`) et autoriser
+   `sudo systemctl restart ikarama` sans mot de passe.
+8. **Vérifier** : `df -h /`, `free -h`, `redis-cli ping` (PONG), `systemctl status ikarama`, puis l'application dans le
+   navigateur.
+
+## 10. Plusieurs processus (centaines d'utilisateurs)
+
+Un processus Daphne traite le code de Django **une requête à la fois** : au-delà de quelques dizaines d'utilisateurs
+actifs en même temps, les pages attendent leur tour (essai de charge : 60 utilisateurs, médiane 66 ms ; 200
+utilisateurs, médiane 3 s avec un seul processus). On lance alors **plusieurs processus** (un par processeur environ),
+que nginx se partage. **Redis est obligatoire** dans ce mode (temps réel et cache partagés).
+
+1. **Mesurer d'abord** avec le test de charge (`charge/README.md`) pour savoir si c'est nécessaire.
+2. **Machine** : 4 processeurs et 8 Go de mémoire recommandés pour 4 processus.
+3. **`.env`** : `PROCESSUS=4` et `REDIS_URL=redis://127.0.0.1:6379/0` (sans Redis, Ikarama refuse de démarrer avec
+   un message clair).
+4. **Services** (remplacent le service `ikarama`) :
+   ```bash
+   sudo cp deploiement/ikarama@.service /etc/systemd/system/ && sudo systemctl daemon-reload
+   sudo systemctl disable --now ikarama
+   for p in 4000 4001 4002 4003; do sudo systemctl enable --now ikarama@$p; done
+   ```
+5. **nginx** : dans `deploiement/nginx-ikarama.conf`, décommenter `server 127.0.0.1:4001;` à `4003` dans le bloc
+   `upstream ikarama_serveurs`, recopier le fichier et `sudo nginx -t && sudo systemctl reload nginx`.
+6. **Déploiement automatique** : dans GitHub, *Settings > Secrets and variables > Actions > Variables*, créer
+   `IKARAMA_SERVICE` = `ikarama@4000 ikarama@4001 ikarama@4002 ikarama@4003` (les processus sont redémarrés l'un après
+   l'autre : le site reste disponible pendant le déploiement), et autoriser leur redémarrage sans mot de passe :
+   ```bash
+   echo 'user ALL=(root) NOPASSWD: /usr/bin/systemctl restart ikarama, /usr/bin/systemctl restart ikarama@*' | sudo tee /etc/sudoers.d/ikarama
+   sudo chmod 440 /etc/sudoers.d/ikarama && sudo visudo -c
+   ```
+7. **Vérifier** : `systemctl status 'ikarama@*'`, puis refaire le test de charge et comparer.

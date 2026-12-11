@@ -314,6 +314,12 @@ URL_APPLICATION = os.getenv('URL_APPLICATION', 'http://localhost:4002').rstrip('
 # ------------------------------------------------------------------
 ASGI_APPLICATION = 'ikarama.asgi.application'
 REDIS_URL = os.getenv('REDIS_URL', '').strip()
+# Nombre de processus serveur (ikarama@4000, ikarama@4001… ; voir docs/DEPLOIEMENT.md). Au-delà d'un, Redis est
+# obligatoire : sans lui, chaque processus aurait son propre temps réel et son propre cache (notifications perdues…).
+PROCESSUS = int(os.getenv('PROCESSUS', '1') or 1)
+if PROCESSUS > 1 and not REDIS_URL:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured(f'PROCESSUS={PROCESSUS} : Redis est obligatoire avec plusieurs processus (renseigner REDIS_URL dans .env).')
 if REDIS_URL:
     # Délai de lecture plus long que l'attente bloquante de channels_redis (voir ikarama/redis_config.py)
     from ikarama.redis_config import couche_redis
