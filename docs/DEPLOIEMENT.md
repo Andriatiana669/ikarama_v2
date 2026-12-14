@@ -209,3 +209,55 @@ que nginx se partage. **Redis est obligatoire** dans ce mode (temps réel et cac
    sudo chmod 440 /etc/sudoers.d/ikarama && sudo visudo -c
    ```
 7. **Vérifier** : `systemctl status 'ikarama@*'`, puis refaire le test de charge et comparer.
+
+## 11. Exports automatiques vers des dossiers partagés du réseau
+
+Chaque jour, à l'heure réglée dans **Paramètres > Exports automatiques**, dans **deux emplacements** :
+
+| Emplacement (`.env`) | Contenu |
+|---|---|
+| `EXPORTS_DOSSIER_BASE` | sauvegarde complète de la base, `AAAA-MM-JJ/ikarama-base-HHMM.dump` (restaurable avec `pg_restore`), dossiers supprimés après la durée de conservation |
+| `EXPORTS_DOSSIER_EXCEL` | `ikarama-feuilles.xlsx`, `ikarama-pointages.xlsx`, `ikarama-tableau-suivi.xlsx` : **noms fixes, remplacés chaque jour** (pour Power BI) |
+
+Les fichiers Excel sont écrits sous un nom temporaire puis remplacés d'un seul coup : Power BI ne lit jamais un fichier
+à moitié écrit. Si un fichier est ouvert (Excel) au moment de l'export, il ne peut pas être remplacé : le journal le
+signale et l'export est retenté au passage suivant (15 minutes). Une seule variable `EXPORTS_DOSSIER` suffit si les
+deux vont au même endroit. Le serveur **monte les partages** comme des dossiers locaux : les mots de passe restent dans
+un fichier système protégé, jamais dans Ikarama.
+
+1. **Partages** (service informatique) : un dossier pour les sauvegardes (accès très restreint) et un pour les
+   fichiers Excel (lu par Power BI), réservés aux personnes autorisées (données personnelles), et un compte de service
+   qui peut y écrire.
+2. **Monter les partages** sur le serveur (même compte de service pour les deux, par exemple) :
+   ```bash
+   sudo apt install cifs-utils
+   sudo mkdir -p /mnt/ikarama-sauvegardes /mnt/ikarama-powerbi
+   sudo tee /etc/ikarama-partage.cred > /dev/null <<'FIN'
+   username=COMPTE_DE_SERVICE
+   password=MOT_DE_PASSE
+   domain=DOMAINE
+   FIN
+   sudo chmod 600 /etc/ikarama-partage.cred
+   OPTIONS='credentials=/etc/ikarama-partage.cred,uid=user,gid=user,file_mode=0640,dir_mode=0750,_netdev,nofail'
+   echo "//SERVEUR/Sauvegardes/Ikarama /mnt/ikarama-sauvegardes cifs $OPTIONS 0 0" | sudo tee -a /etc/fstab
+   echo "//SERVEUR/PowerBI/Ikarama /mnt/ikarama-powerbi cifs $OPTIONS 0 0" | sudo tee -a /etc/fstab
+   sudo systemctl daemon-reload && sudo mount -a && df -h /mnt/ikarama-sauvegardes /mnt/ikarama-powerbi
+   ```
+3. **`.env`** : `EXPORTS_DOSSIER_BASE=/mnt/ikarama-sauvegardes` et `EXPORTS_DOSSIER_EXCEL=/mnt/ikarama-powerbi`, puis
+   `sudo systemctl restart ikarama` (la page doit afficher les deux emplacements « Accessible en écriture »).
+4. **Planification** (vérifie toutes les 15 minutes s'il est l'heure de l'export du jour) :
+   ```bash
+   sudo cp deploiement/ikarama-exports.service deploiement/ikarama-exports.timer /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now ikarama-exports.timer
+   systemctl list-timers ikarama-exports.timer
+   ```
+5. **Essai** : bouton « Lancer maintenant » de la page, ou `venv/bin/python manage.py exporter_automatique --maintenant`.
+
+**Power BI** : source « Excel » sur le chemin réseau du fichier (ex. `\\SERVEUR\PowerBI\Ikarama\ikarama-pointages.xlsx`),
+onglet « Pointages » (nom fixe). Pour les feuilles, choisir la présentation **« Un seul tableau »** (les onglets
+changent quand une feuille est ajoutée ou renommée). Programmer l'actualisation Power BI **après** l'heure de l'export
+(ex. export à 2 h, actualisation à 6 h) ; dans le service Power BI, une passerelle de données (gateway) est nécessaire
+pour lire un dossier du réseau (service informatique).
+
+L'accès à la page se donne par le module « Paramètres > Exports automatiques » (Voir, Modifier). Restaurer une
+sauvegarde : section 8, avec le fichier `.dump` du jour voulu.

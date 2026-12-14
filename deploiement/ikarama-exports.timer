@@ -1,0 +1,12 @@
+# deploiement/ikarama-exports.timer — vérifie toutes les 15 minutes s'il est l'heure de l'export du jour.
+# Installer : sudo cp deploiement/ikarama-exports.* /etc/systemd/system/ && sudo systemctl daemon-reload
+#             sudo systemctl enable --now ikarama-exports.timer
+[Unit]
+Description=Ikarama : vérification de l'heure des exports automatiques
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

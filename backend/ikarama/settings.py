@@ -86,6 +86,7 @@ INSTALLED_APPS = [
     'temps_reel',
     'affichage_ev',
     'profils',
+    'exports',            # Paramètres > Exports automatiques
 ]
 
 MIDDLEWARE = [
@@ -313,6 +314,14 @@ URL_APPLICATION = os.getenv('URL_APPLICATION', 'http://localhost:4002').rstrip('
 #   REDIS_URL vide      : mode mémoire, valable pour UN SEUL processus serveur (développement, petite installation).
 # ------------------------------------------------------------------
 ASGI_APPLICATION = 'ikarama.asgi.application'
+# Exports automatiques : dossier de destination (ex. un partage réseau monté sur le serveur, voir docs/DEPLOIEMENT.md).
+# Fixé ici, jamais depuis l'interface : on ne peut pas faire écrire Ikarama n'importe où sur le serveur.
+EXPORTS_DOSSIER = os.getenv('EXPORTS_DOSSIER', '').strip()
+# Deux emplacements possibles : sauvegardes de la base (dossiers datés) et fichiers Excel (noms fixes, pour Power BI).
+# Non renseignés : EXPORTS_DOSSIER pour les deux.
+EXPORTS_DOSSIER_BASE = os.getenv('EXPORTS_DOSSIER_BASE', '').strip() or EXPORTS_DOSSIER
+EXPORTS_DOSSIER_EXCEL = os.getenv('EXPORTS_DOSSIER_EXCEL', '').strip() or EXPORTS_DOSSIER
+
 REDIS_URL = os.getenv('REDIS_URL', '').strip()
 # Nombre de processus serveur (ikarama@4000, ikarama@4001… ; voir docs/DEPLOIEMENT.md). Au-delà d'un, Redis est
 # obligatoire : sans lui, chaque processus aurait son propre temps réel et son propre cache (notifications perdues…).

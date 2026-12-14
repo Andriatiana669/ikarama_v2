@@ -170,10 +170,8 @@ def ecrire_onglet(feuille, colonnes, lignes):
     feuille.freeze_panes = 'A2'
 
 
-def reponse_classeur(nom_fichier, onglets):
-    """Classeur Excel de plusieurs onglets : onglets = [(nom, colonnes, lignes)]."""
-    from urllib.parse import quote
-
+def classeur_excel(onglets):
+    """Le contenu (octets) d'un classeur Excel de plusieurs onglets : onglets = [(nom, colonnes, lignes)]."""
     from openpyxl import Workbook
     classeur = Workbook()
     classeur.remove(classeur.active)
@@ -183,7 +181,13 @@ def reponse_classeur(nom_fichier, onglets):
         ecrire_onglet(classeur.create_sheet(noms[-1]), colonnes, lignes)
     flux = io.BytesIO()
     classeur.save(flux)
-    reponse = HttpResponse(flux.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    return flux.getvalue()
+
+
+def reponse_classeur(nom_fichier, onglets):
+    """Classeur Excel de plusieurs onglets, en téléchargement : onglets = [(nom, colonnes, lignes)]."""
+    from urllib.parse import quote
+    reponse = HttpResponse(classeur_excel(onglets), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     fichier = re.sub(r'[\\/:*?"<>|]', ' ', str(nom_fichier or 'Export')).strip()[:120] or 'Export'
     ascii_seul = fichier.encode('ascii', 'ignore').decode() or 'Export'
     reponse['Content-Disposition'] = f'attachment; filename="{ascii_seul}.xlsx"; filename*=UTF-8\'\'{quote(fichier + ".xlsx")}'

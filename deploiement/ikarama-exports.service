@@ -1,0 +1,11 @@
+# deploiement/ikarama-exports.service — exports automatiques (lancé par ikarama-exports.timer, voir docs/DEPLOIEMENT.md).
+# L'export ne se fait qu'une fois par jour, à partir de l'heure réglée dans Paramètres > Exports automatiques.
+[Unit]
+Description=Ikarama : exports automatiques (sauvegarde et fichiers Excel)
+After=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=user
+WorkingDirectory=/home/user/projets/ikarama_v2/backend
+ExecStart=/home/user/projets/ikarama_v2/backend/venv/bin/python manage.py exporter_automatique

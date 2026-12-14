@@ -18,6 +18,7 @@ urlpatterns = [
     path('api/pointages/', include('pointages.urls')),
     path('api/notifications/', include('notifications.urls')),
     path('api/planning/', include('planning.urls')),
+    path('api/exports/', include('exports.urls')),
     path('api/controles/', ControlesView.as_view(), name='controles'),
     path('api/accueil/', AccueilView.as_view(), name='accueil'),
 ]
