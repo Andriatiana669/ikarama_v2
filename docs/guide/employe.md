@@ -103,6 +103,14 @@ Dans une feuille :
 
 La grille de votre semaine, une ligne par affaire et par tâche (celle d'autres personnes seulement si un rôle vous le permet). Naviguez avec **Semaine précédente / suivante**. L'icône message d'une case affiche le détail des pointages. Un total de jour ouvrable est **rouge** quand sa H_Durée n'atteint pas 8 h.
 
+## Mettre à jour la ligne de feuille en pointant
+
+Dans le formulaire de pointage (Mon temps), une fois la tâche et la description choisies, la section **Ligne de
+feuille** permet de modifier directement la ligne : avec une tâche de **Production**, son **Statut** et son
+**Avancement** ; avec une tâche de **Contrôle**, son **Statut de contrôle** (rien pour Reprise et Autre). Avec
+plusieurs descriptions cochées, le changement s'applique à toutes. Les règles de la feuille s'appliquent (droits,
+projet livré verrouillé, passage au statut « Livré ») et le changement figure dans l'historique de la feuille.
+
 ## Passer une ligne au statut « Livré »
 
 Une ligne ne peut passer au statut « Livré » (celui qui active la note de rendement) que si son **Temps de prod** (0 est

@@ -32,7 +32,10 @@ class ExportCompletTests(DossierTemporaire, DonneesFeuilleMixin, AuthentifieMixi
             self.assertEqual(sorted(p.name for p in excel.iterdir()),
                              ['ikarama-feuilles.xlsx', 'ikarama-pointages.xlsx', 'ikarama-tableau-suivi.xlsx'])
             from openpyxl import load_workbook
-            self.assertEqual(load_workbook(excel / 'ikarama-pointages.xlsx').sheetnames, ['Pointages'])
+            classeur = load_workbook(excel / 'ikarama-pointages.xlsx')
+            self.assertEqual(classeur.sheetnames, ['Pointages'])
+            from pointages.models import Pointage
+            self.assertEqual(classeur.active.max_row - 1, Pointage.objects.count())   # « Tous les pointages » (par défaut)
             # Sauvegarde : dossier daté dans l'autre emplacement
             jours = [p for p in base.iterdir() if p.is_dir()]
             self.assertEqual(len(jours), 1)

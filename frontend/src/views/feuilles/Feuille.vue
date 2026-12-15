@@ -139,6 +139,15 @@ function texteTempsEstimatif(heures: string | null) {
   }
   return `${h.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} h`
 }
+/** Cellule Temps Estimatif Contrôle : couleur selon le Temps de contrôle (mêmes couleurs que le Temps Estimatif) */
+function styleControle(ligne: LigneFeuille) {
+  const alerte = (ligne as { alerte_controle?: string | null }).alerte_controle
+  const r = reglagesTemps.value
+  if (!alerte || !r) return undefined
+  const couleur = alerte === 'rouge' ? r.couleur_rouge : r.couleur_orange
+  return { background: `color-mix(in srgb, ${couleur} 22%, transparent)`, color: alerte === 'rouge' ? couleur : undefined, fontWeight: '700' }
+}
+
 function styleLigne(ligne: LigneFeuille) {
   // Version à jour de la ligne (suivi en direct, modification) : la couleur change sans actualiser
   const alerte = ligneA(ligne).alerte_temps
@@ -205,6 +214,8 @@ const colonnes = computed<Colonne[]>(() => [
   { cle: 'rendement_prod', libelle: 'Rendement prod', nombre: true },
   { cle: 'controleur', libelle: 'Contrôleur', cleExport: 'controleur_details.identifiant' },
   { cle: 'statut_controle', libelle: 'Statut de contrôle', cleExport: 'statut_controle_details.nom' },
+  // Temps de prod × % (Paramètres > Temps Estimatif) ; cellule colorée quand le Temps de contrôle s'en approche / le dépasse
+  { cle: 'temps_estimatif_controle', libelle: 'Temps Estimatif Contrôle', alignement: 'droite', nombre: true },
   { cle: 'temps_controle', libelle: 'Temps de contrôle', nombre: true },
   { cle: 'commentaires_controle', libelle: 'Commentaires contrôle' },
   { cle: 'nb_reprises', libelle: 'Nombre de reprises', alignement: 'droite' },
@@ -421,6 +432,14 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
           </ZoneCellule>
         </template>
         <template #cellule-temps_prod="{ ligne }">{{ heures(ligneA(ligne).temps_prod) }}</template>
+        <template #cellule-temps_estimatif_controle="{ ligne }">
+          <span class="temps-estimatif-controle" :style="styleControle(ligneA(ligne))"
+            :title="(ligneA(ligne) as { alerte_controle?: string }).alerte_controle === 'rouge' ? 'Temps de contrôle égal ou supérieur au Temps Estimatif Contrôle'
+              : (ligneA(ligne) as { alerte_controle?: string }).alerte_controle === 'orange' ? 'Temps de contrôle proche du Temps Estimatif Contrôle'
+                : `${reglagesTemps?.controle_pourcentage ?? 20} % du Temps de prod`">
+            {{ texteTempsEstimatif((ligneA(ligne) as { temps_estimatif_controle?: string | null }).temps_estimatif_controle ?? null) }}
+          </span>
+        </template>
         <template #cellule-temps_controle="{ ligne }">{{ heures(ligneA(ligne).temps_controle) }}</template>
         <template #cellule-temps_reprise="{ ligne }">{{ heures(ligneA(ligne).temps_reprise) }}</template>
         <template #cellule-date_debut="{ ligne }">{{ ligneA(ligne).date_debut ? formatDate(ligneA(ligne).date_debut) : '—' }}</template>
@@ -471,6 +490,7 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
 </template>
 
 <style scoped>
+.temps-estimatif-controle { display: inline-block; padding: 1px 6px; border-radius: 4px; }
 .type-membre { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--taille-xs); font-weight: 700; white-space: nowrap; }
 .cadenas-livre { margin-left: 2px; color: var(--marine); font-size: 0.75rem; }
 .page-large { max-width: none; }

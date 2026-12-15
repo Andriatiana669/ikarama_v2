@@ -30,6 +30,10 @@ export interface LigneAlerte {
   affaire: string
   employe: string | null
   temps_prod: number
+  /** production (Temps Estimatif) ou controle (Temps Estimatif Contrôle) */
+  type?: 'production' | 'controle'
+  temps_controle?: number
+  estimatif_controle?: number
 }
 interface Alertes { nombre: number; rouges: number; lignes: LigneAlerte[] }
 interface ErreurPointage { date: string; type: 'INCOMPLET' | 'PAUSE'; message: string; minutes: number }

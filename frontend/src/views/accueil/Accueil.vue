@@ -172,12 +172,12 @@ const RACCOURCIS = computed(() => [
             <p class="sous-titre"><span class="pastille-chiffre" :class="donnees.responsable.alertes.rouges ? 'ko' : 'info'">{{ donnees.responsable.alertes.nombre }}</span>
               ligne(s) à surveiller, dont {{ donnees.responsable.alertes.rouges }} dépassée(s)</p>
             <ul v-if="donnees.responsable.alertes.lignes.length" class="alertes">
-              <li v-for="l in donnees.responsable.alertes.lignes.slice(0, 5)" :key="`${l.feuille_id}-${l.numero}`">
+              <li v-for="l in donnees.responsable.alertes.lignes.slice(0, 5)" :key="`${l.feuille_id}-${l.numero}-${l.type}`">
                 <RouterLink :to="`/google-sheet/feuilles/${l.feuille_id}`" class="alerte-ligne" :class="l.alerte">
                   <span class="pastille-alerte" />
-                  <span class="texte-alerte"><span class="gras">{{ l.description }}</span>
-                    <span class="texte-xs texte-doux">{{ l.employe ?? 'sans Employé' }} · {{ l.feuille }}, ligne {{ l.numero }}</span></span>
-                  <span class="nowrap gras">{{ l.temps_prod.toLocaleString('fr-FR') }} h</span>
+                  <span class="texte-alerte"><span class="gras">{{ l.description }}<span v-if="l.type === 'controle'" class="etiquette-controle">Contrôle</span></span>
+                    <span class="texte-xs texte-doux">{{ l.employe ?? (l.type === 'controle' ? 'sans Contrôleur' : 'sans Employé') }} · {{ l.feuille }}, ligne {{ l.numero }}</span></span>
+                  <span class="nowrap gras">{{ (l.type === 'controle' ? l.temps_controle ?? 0 : l.temps_prod).toLocaleString('fr-FR') }} h</span>
                 </RouterLink>
               </li>
             </ul>
@@ -212,14 +212,15 @@ const RACCOURCIS = computed(() => [
           <section v-if="donnees.moi" class="carte bloc">
             <header class="tete"><h2><i class="bi bi-hourglass-split" aria-hidden="true" /> Mes lignes à surveiller</h2>
               <span class="pastille-chiffre" :class="donnees.moi.alertes.rouges ? 'ko' : donnees.moi.alertes.nombre ? 'att' : 'ok'">{{ donnees.moi.alertes.nombre }}</span></header>
-            <p v-if="!donnees.moi.alertes.nombre" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Aucune ligne n’approche de son Temps Estimatif.</p>
+            <p v-if="!donnees.moi.alertes.nombre" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Aucune ligne n’approche de son Temps Estimatif (ni de son Temps Estimatif Contrôle).</p>
             <ul v-else class="alertes">
-              <li v-for="l in donnees.moi.alertes.lignes" :key="`${l.feuille_id}-${l.numero}`">
+              <li v-for="l in donnees.moi.alertes.lignes" :key="`${l.feuille_id}-${l.numero}-${l.type}`">
                 <RouterLink :to="`/google-sheet/feuilles/${l.feuille_id}`" class="alerte-ligne" :class="l.alerte">
                   <span class="pastille-alerte" />
-                  <span class="texte-alerte"><span class="gras">{{ l.description }}</span>
+                  <span class="texte-alerte"><span class="gras">{{ l.description }}<span v-if="l.type === 'controle'" class="etiquette-controle">Contrôle</span></span>
                     <span class="texte-xs texte-doux">{{ l.affaire }} · {{ l.feuille }}, ligne {{ l.numero }}</span></span>
-                  <span class="nowrap gras">{{ l.temps_prod.toLocaleString('fr-FR') }} h</span>
+                  <span class="nowrap gras" :title="l.type === 'controle' ? `Temps de contrôle sur ${l.estimatif_controle?.toLocaleString('fr-FR')} h estimées` : 'Temps de prod'">
+                    {{ (l.type === 'controle' ? l.temps_controle ?? 0 : l.temps_prod).toLocaleString('fr-FR') }} h</span>
                 </RouterLink>
               </li>
             </ul>
@@ -258,6 +259,7 @@ const RACCOURCIS = computed(() => [
 </template>
 
 <style scoped>
+.etiquette-controle { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--marine-pale); color: var(--marine); font-size: 0.65rem; font-weight: 700; vertical-align: middle; }
 .page-large { max-width: 1440px; }
 /* Bandeau */
 .bandeau { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e4); margin-bottom: var(--e4);

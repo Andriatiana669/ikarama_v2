@@ -286,8 +286,9 @@ def recalculer_ligne(ligne_id):
              .select_related('feuille', 'description__projet__affaire', 'description__projet__rendement').first())
     if ligne is None:
         return
-    from gsheets.services import alerte_ligne
+    from gsheets.services import alerte_controle_ligne, alerte_ligne
     alerte_avant = alerte_ligne(ligne)
+    controle_avant = alerte_controle_ligne(ligne)
     # Date de début : premier jour pointé pour la description (y compris avant la création de la feuille)
     ligne.date_debut = premiere_date_pointee(ligne.description_id)
     for type_tache, (_, champ_temps, _) in COLONNES.items():
@@ -300,6 +301,28 @@ def recalculer_ligne(ligne_id):
             setattr(ligne, champ_temps, None)
     ligne.save(update_fields=['date_debut', 'temps_prod', 'temps_controle', 'temps_reprise', 'modifie_le'])
     signaler_alerte(ligne, alerte_avant, alerte_ligne(ligne))
+    signaler_alerte_controle(ligne, controle_avant, alerte_controle_ligne(ligne))
+
+
+def signaler_alerte_controle(ligne, avant, apres):
+    """
+    Temps de contrôle qui approche ou dépasse le Temps Estimatif Contrôle : l'Employé et les responsables (comme le
+    Temps Estimatif), plus le Contrôleur de la ligne.
+    """
+    if apres is None or apres == avant or avant == 'rouge':
+        return
+    from gsheets.services import estimatif_controle
+    from gsheets.models import ParametresTempsEstimatif
+    from notifications.services import notifier
+    affaire = ligne.description.projet.affaire
+    destinataires = list(dict.fromkeys(x for x in [ligne.employe_id, ligne.controleur_id, *affaire.responsables.values_list('pk', flat=True)] if x))
+    etat = 'a dépassé' if apres == 'rouge' else 'approche'
+    estimatif = estimatif_controle(ligne.temps_prod, ParametresTempsEstimatif.actuels())
+    notifier(destinataires, 'temps_estimatif',
+             f"« {ligne.description.nom} » {etat} son Temps Estimatif Contrôle",
+             message=f"{affaire.nom}, feuille « {ligne.feuille.nom} », ligne {ligne.numero} : {ligne.temps_controle} h de contrôle "
+                     f"pour {estimatif} h estimées.",
+             lien=f'/google-sheet/feuilles/{ligne.feuille_id}', cle=f'alerte-controle-{ligne.pk}-{apres}')
 
 
 def signaler_alerte(ligne, avant, apres):

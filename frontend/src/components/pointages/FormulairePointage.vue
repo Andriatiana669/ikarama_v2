@@ -8,6 +8,7 @@
   sinon il est seulement enregistré.
 -->
 <script setup lang="ts">
+import { statutsFeuilleApi } from '@/api/gsheets'
 import { computed, nextTick, ref, watch } from 'vue'
 import { pointagesApi } from '@/api'
 import type { CreneauxJour, SaisiePointage } from '@/api/pointages'
@@ -273,6 +274,33 @@ const tempsCompte = computed(() => (apercu.value ? apercu.value.normales + aperc
 const apercu = computed(() => calculerPointage(date.value, debut.value, fin.value, pause.value))
 
 
+// Ligne de feuille des descriptions choisies, selon le type de tâche : Production -> Statut et Avancement ;
+// Contrôle -> Statut de contrôle ; Reprise et Autre : rien. Appliqué à toutes les descriptions cochées ; seul ce qui est
+// modifié est envoyé (mêmes droits et contrôles que dans la feuille).
+const statutsLigne = ref<{ id: Identifiant; nom: string; couleur: string }[]>([])
+statutsFeuilleApi().then((l) => (statutsLigne.value = l)).catch(() => undefined)
+const champsLigne = computed<string[]>(() => ({ PRODUCTION: ['statut', 'avancement'], CONTROLE: ['statut_controle'] } as Record<string, string[]>)[tacheChoisie.value?.type ?? ''] ?? [])
+const lignesFeuilleChoisies = computed(() => descriptions.value.filter((d) => choisies.value.includes(d.id) && d.ligne).map((d) => d.ligne!))
+const ligneStatut = ref<Identifiant | null>(null)
+const ligneAvancement = ref<number | null>(null)
+const ligneStatutControle = ref<Identifiant | null>(null)
+const ligneInitiale = ref<{ statut: Identifiant | null; avancement: number | null; statut_controle: Identifiant | null }>({ statut: null, avancement: null, statut_controle: null })
+watch([lignesFeuilleChoisies, champsLigne], () => {
+  const premiere = lignesFeuilleChoisies.value[0]
+  ligneInitiale.value = { statut: premiere?.statut_id ?? null, avancement: premiere?.avancement ?? null, statut_controle: premiere?.statut_controle_id ?? null }
+  ligneStatut.value = ligneInitiale.value.statut
+  ligneAvancement.value = ligneInitiale.value.avancement
+  ligneStatutControle.value = ligneInitiale.value.statut_controle
+}, { immediate: true })
+function changementsLigne() {
+  if (tempsProjet.value || !lignesFeuilleChoisies.value.length) return {}
+  const d: Record<string, unknown> = {}
+  if (champsLigne.value.includes('statut') && ligneStatut.value !== ligneInitiale.value.statut) d.ligne_statut = ligneStatut.value
+  if (champsLigne.value.includes('avancement') && ligneAvancement.value !== ligneInitiale.value.avancement) d.ligne_avancement = ligneAvancement.value
+  if (champsLigne.value.includes('statut_controle') && ligneStatutControle.value !== ligneInitiale.value.statut_controle) d.ligne_statut_controle = ligneStatutControle.value
+  return d
+}
+
 async function enregistrer() {
   erreurs.value = {}
   if (!affaire.value) erreurs.value.affaire = 'Choisissez l’affaire.'
@@ -288,6 +316,7 @@ async function enregistrer() {
     tache: tache.value!, commentaire: commentaire.value,
     ...(!tempsProjet.value && Object.keys(quantitesModifiees()).length ? { quantites: quantitesModifiees() } : {}),
     ...(!tempsProjet.value && reportDt.value && Object.keys(lineairesModifies()).length ? { quantites_lineaires: lineairesModifies() } : {}),
+    ...changementsLigne(),
   }
   try {
     if (props.pointage) await (props.source ?? pointagesApi).modifier(props.pointage.id, donnees)
@@ -485,6 +514,21 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
 
       </template>
 
+      <!-- Ligne de feuille : Statut / Avancement (Production) ou Statut de contrôle (Contrôle) -->
+      <fieldset v-if="champsLigne.length && lignesFeuilleChoisies.length && !tempsProjet" class="ligne-feuille">
+        <legend class="champ-libelle"><i class="bi bi-table" aria-hidden="true" /> Ligne de feuille
+          <span class="texte-xs texte-doux">({{ lignesFeuilleChoisies.length > 1 ? `appliqué aux ${lignesFeuilleChoisies.length} descriptions cochées` : `« ${lignesFeuilleChoisies[0]!.feuille} », ligne ${lignesFeuilleChoisies[0]!.numero}` }})</span></legend>
+        <label v-if="champsLigne.includes('statut')" class="champ"><span class="champ-libelle">Statut</span>
+          <select v-model="ligneStatut" class="saisie"><option :value="null">— Vide —</option>
+            <option v-for="st in statutsLigne" :key="st.id" :value="st.id">{{ st.nom }}</option></select></label>
+        <label v-if="champsLigne.includes('avancement')" class="champ"><span class="champ-libelle">Avancement (%)</span>
+          <input v-model.number="ligneAvancement" class="saisie" type="number" min="0" max="100" step="5" /></label>
+        <label v-if="champsLigne.includes('statut_controle')" class="champ"><span class="champ-libelle">Statut de contrôle</span>
+          <select v-model="ligneStatutControle" class="saisie"><option :value="null">— Vide —</option>
+            <option v-for="st in statutsLigne" :key="st.id" :value="st.id">{{ st.nom }}</option></select></label>
+        <p v-if="erreurs.ligne" class="champ-erreur" role="alert">{{ erreurs.ligne }}</p>
+      </fieldset>
+
       <UiChamp v-slot="{ id }" libelle="Commentaire">
         <textarea :id="id" v-model="commentaire" class="saisie" rows="2" />
       </UiChamp>
@@ -497,6 +541,9 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
 </template>
 
 <style scoped>
+.ligne-feuille { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--e2) var(--e3); margin: 0; padding: var(--e3); border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.ligne-feuille legend { padding: 0 6px; }
+.ligne-feuille .champ-erreur { grid-column: 1 / -1; }
 .temps-projet { display: flex; gap: var(--e2); align-items: flex-start; }
 .ligne-quantite { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2); margin-top: calc(-1 * var(--e2)); }
 .saisie.quantite { width: 130px; text-align: right; font-weight: 700; }

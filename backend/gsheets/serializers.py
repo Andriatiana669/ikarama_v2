@@ -249,6 +249,9 @@ class LigneSerializer(serializers.ModelSerializer):
     colonnes_verrouillees = serializers.SerializerMethodField()
     temps_estimatif = serializers.SerializerMethodField()
     alerte_temps = serializers.SerializerMethodField()
+    # Temps Estimatif Contrôle = Temps de prod × % (Paramètres > Temps Estimatif) ; couleur selon le Temps de contrôle
+    temps_estimatif_controle = serializers.SerializerMethodField()
+    alerte_controle = serializers.SerializerMethodField()
     # Colonnes calculées (Paramètres > Rendement & Note)
     rendement_prod = serializers.SerializerMethodField()
     rendement_total = serializers.SerializerMethodField()
@@ -268,7 +271,7 @@ class LigneSerializer(serializers.ModelSerializer):
                   'avancement', 'commentaires', 'commentaires_controle', 'commentaires_reprise', 'nb_reprises',
                   'notes', 'notes_saisies',
                   'peut_modifier', 'verrouille_livre', 'peut_saisir_controle', 'colonnes_verrouillees',
-                  'temps_estimatif', 'alerte_temps', 'temps_prod', 'date_debut', 'rendement_prod', 'temps_controle', 'temps_reprise',
+                  'temps_estimatif', 'alerte_temps', 'temps_estimatif_controle', 'alerte_controle', 'temps_prod', 'date_debut', 'rendement_prod', 'temps_controle', 'temps_reprise',
                   'rendement_total', 'note_rendement', 'note_qualite', 'attendu', 'modifie_par_details', 'modifie_le', 'type_membre']
         # Les temps et la date de début viendront du Pointage
         read_only_fields = ['numero', 'feuille', 'temps_prod', 'date_debut', 'temps_controle', 'temps_reprise']
@@ -314,6 +317,22 @@ class LigneSerializer(serializers.ModelSerializer):
         reglages, statut_final = self.context['_temps_estimatif']
         from .services import niveau_alerte
         return niveau_alerte(self._temps_estimatif_heures(obj), obj.temps_prod, obj.statut_id, reglages, statut_final)
+
+    def _reglages_estimatif(self):
+        from .models import ParametresTempsEstimatif
+        if '_temps_estimatif' not in self.context:
+            self.context['_temps_estimatif'] = (ParametresTempsEstimatif.actuels(), Statut.pour_note_rendement())
+        return self.context['_temps_estimatif']
+
+    def get_temps_estimatif_controle(self, obj):
+        from .services import estimatif_controle
+        valeur = estimatif_controle(obj.temps_prod, self._reglages_estimatif()[0])
+        return None if valeur is None else str(valeur)
+
+    def get_alerte_controle(self, obj):
+        from .services import estimatif_controle, niveau_alerte
+        reglages, statut_final = self._reglages_estimatif()
+        return niveau_alerte(estimatif_controle(obj.temps_prod, reglages), obj.temps_controle, obj.statut_id, reglages, statut_final)
 
     # Les nombres sont renvoyés en texte (« 133.33 »), comme les autres décimaux de l'API
     def get_rendement_prod(self, obj):

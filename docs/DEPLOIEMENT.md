@@ -245,13 +245,31 @@ un fichier système protégé, jamais dans Ikarama.
    ```
 3. **`.env`** : `EXPORTS_DOSSIER_BASE=/mnt/ikarama-sauvegardes` et `EXPORTS_DOSSIER_EXCEL=/mnt/ikarama-powerbi`, puis
    `sudo systemctl restart ikarama` (la page doit afficher les deux emplacements « Accessible en écriture »).
-4. **Planification** (vérifie toutes les 15 minutes s'il est l'heure de l'export du jour) :
+4. **Planification** (vérifie toutes les 15 minutes s'il est l'heure de l'export du jour). Les commandes utilisent des
+   chemins complets : elles fonctionnent depuis n'importe quel dossier.
    ```bash
-   sudo cp deploiement/ikarama-exports.service deploiement/ikarama-exports.timer /etc/systemd/system/
+   sudo cp /home/user/projets/ikarama_v2/deploiement/ikarama-exports.service /home/user/projets/ikarama_v2/deploiement/ikarama-exports.timer /etc/systemd/system/
    sudo systemctl daemon-reload && sudo systemctl enable --now ikarama-exports.timer
-   systemctl list-timers ikarama-exports.timer
+   systemctl list-timers ikarama-exports.timer        # doit afficher la prochaine vérification
    ```
-5. **Essai** : bouton « Lancer maintenant » de la page, ou `venv/bin/python manage.py exporter_automatique --maintenant`.
+   « Unit ikarama-exports.timer does not exist » : la copie a échoué (fichiers absents ou chemin relatif lancé depuis
+   un autre dossier) ; vérifier avec `ls /etc/systemd/system/ikarama-exports.*` et refaire la copie ci-dessus.
+5. **Essai** : bouton « Lancer maintenant » de la page, ou
+   `cd /home/user/projets/ikarama_v2/backend && venv/bin/python manage.py exporter_automatique --maintenant`.
+
+### Essai dans la VM (VirtualBox)
+
+- **Dossiers dans la VM** (le plus simple) :
+  ```bash
+  mkdir -p /home/user/exports/sauvegardes /home/user/exports/powerbi
+  ```
+  puis dans le `.env` : `EXPORTS_DOSSIER_BASE=/home/user/exports/sauvegardes` et
+  `EXPORTS_DOSSIER_EXCEL=/home/user/exports/powerbi`, et `sudo systemctl restart ikarama`.
+- **Dossier partagé hors de la VM** (ton PC Windows ou un serveur de fichiers, joignable depuis la VM) : sur Windows,
+  partager le dossier (clic droit > Propriétés > Partage), noter son chemin `\\NOM_DU_PC\Partage` ou
+  `\\ADRESSE_IP\Partage`, vérifier depuis la VM que le PC répond (`ping ADRESSE_IP`), puis suivre l'étape 2 ci-dessus
+  avec `//ADRESSE_IP/Partage` à la place de `//SERVEUR/...` et un compte Windows autorisé sur ce partage. Le pare-feu
+  Windows doit autoriser le « Partage de fichiers et d'imprimantes ».
 
 **Power BI** : source « Excel » sur le chemin réseau du fichier (ex. `\\SERVEUR\PowerBI\Ikarama\ikarama-pointages.xlsx`),
 onglet « Pointages » (nom fixe). Pour les feuilles, choisir la présentation **« Un seul tableau »** (les onglets

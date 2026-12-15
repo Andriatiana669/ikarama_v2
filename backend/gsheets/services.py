@@ -215,6 +215,24 @@ def niveau_alerte(estimatif_heures, temps_prod, statut_id, reglages, statut_fina
     return None
 
 
+def estimatif_controle(temps_prod, reglages):
+    """Temps Estimatif Contrôle (h) = Temps de prod × pourcentage réglé (Paramètres > Temps Estimatif)."""
+    from decimal import Decimal
+    if temps_prod is None:
+        return None
+    return (Decimal(temps_prod) * Decimal(reglages.controle_pourcentage) / 100).quantize(Decimal('0.01'))
+
+
+def alerte_controle_ligne(ligne):
+    """Couleur d'alerte du contrôle : Temps de contrôle comparé au Temps Estimatif Contrôle (même règle de marge)."""
+    from marches.models import Statut
+
+    from .models import ParametresTempsEstimatif
+    reglages = ParametresTempsEstimatif.actuels()
+    return niveau_alerte(estimatif_controle(ligne.temps_prod, reglages), ligne.temps_controle, ligne.statut_id, reglages,
+                         Statut.pour_note_rendement())
+
+
 def alerte_ligne(ligne):
     """Couleur d'alerte d'une ligne liée au Marché (même règle que la colonne Temps Estimatif)."""
     from decimal import Decimal

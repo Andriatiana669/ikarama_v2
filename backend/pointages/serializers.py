@@ -48,13 +48,18 @@ class PointageSerializer(serializers.ModelSerializer):
     type_membre = serializers.SerializerMethodField()
     # {"<id description>": "6500"} : nouvelles quantités (Pointages > Quantité des descriptions), facultatif
     quantites = serializers.DictField(child=serializers.CharField(allow_blank=True), write_only=True, required=False)
+    # Lignes de feuille des descriptions pointées, selon le type de tâche : Production -> Statut et Avancement ;
+    # Contrôle -> Statut de contrôle (appliqué à toutes les descriptions cochées ; mêmes droits et contrôles que la feuille)
+    ligne_statut = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+    ligne_avancement = serializers.IntegerField(write_only=True, required=False, allow_null=True, min_value=0, max_value=100)
+    ligne_statut_controle = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     # Affaires Report DT : {"<id description>": "12.5"} quantités linéaires (la Quantité en est calculée)
     quantites_lineaires = serializers.DictField(child=serializers.CharField(allow_blank=True), write_only=True, required=False)
 
     class Meta:
         model = Pointage
         fields = ['id', 'employe', 'employe_details', 'date', 'heure_debut', 'heure_fin', 'pause', 'tache', 'tache_details',
-                  'date_courte', 'heures_normales', 'heures_hs', 'type_membre', 'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
+                  'date_courte', 'heures_normales', 'heures_hs', 'type_membre', 'ligne_statut', 'ligne_avancement', 'ligne_statut_controle', 'descriptions', 'projet', 'quantites', 'quantites_lineaires', 'parts', 'marche', 'commentaire', 'minutes_normales', 'minutes_hs', 'modifie_le']
         read_only_fields = ['employe', 'minutes_normales', 'minutes_hs']
 
     def _parts(self, obj):
@@ -182,6 +187,33 @@ class PointageSerializer(serializers.ModelSerializer):
             pointage.fragment_commentaire = fragment
             pointage.save(update_fields=['fragment_commentaire'])
 
+    @staticmethod
+    def _extraire_ligne(donnees):
+        """Les champs de ligne de feuille envoyés (absents = inchangés ; null = vider)."""
+        return {champ: donnees.pop(f'ligne_{champ}') for champ in ('statut', 'avancement', 'statut_controle') if f'ligne_{champ}' in donnees}
+
+    def _appliquer_ligne(self, pointage, changements):
+        """
+        Applique Statut / Avancement (tâche Production) ou Statut de contrôle (tâche Contrôle) aux lignes de feuille des
+        descriptions pointées, avec les mêmes droits et contrôles que la saisie dans la feuille (verrou Livré, passage
+        au statut « Livré », historique). Reprise et Autre : rien. Une erreur annule tout le pointage.
+        """
+        permis = {'PRODUCTION': ('statut', 'avancement'), 'CONTROLE': ('statut_controle',)}.get(pointage.tache.type, ())
+        champs = {c: v for c, v in changements.items() if c in permis}
+        if not champs:
+            return
+        from gsheets.models import LigneFeuille
+        from gsheets.serializers import LigneSerializer
+        descriptions = list(pointage.parts.values_list('description_id', flat=True))
+        for ligne in LigneFeuille.objects.filter(description_id__in=descriptions).select_related('feuille', 'description__projet'):
+            serializer = LigneSerializer(ligne, data=champs, partial=True, context=self.context)
+            if not serializer.is_valid():
+                detail = serializer.errors
+                texte = next(iter(detail.values())) if isinstance(detail, dict) and detail else detail
+                texte = texte[0] if isinstance(texte, list) and texte else texte
+                raise serializers.ValidationError({'ligne': f'« {ligne.feuille.nom} », ligne {ligne.numero} : {texte}'})
+            serializer.save()
+
     def _appliquer_quantites(self, quantites, quantites_lineaires, descriptions):
         """
         Nouvelles quantités des descriptions choisies, enregistrées avant le partage du temps (au prorata des quantités).
@@ -240,11 +272,13 @@ class PointageSerializer(serializers.ModelSerializer):
     def create(self, donnees):
         moi = self._moi()
         descriptions = donnees.pop('descriptions', [])
+        changements_ligne = self._extraire_ligne(donnees)   # avant la création : ce ne sont pas des champs du pointage
         self._appliquer_quantites(donnees.pop('quantites', None), donnees.pop('quantites_lineaires', None), descriptions)
         pointage = Pointage.objects.create(employe=moi, **donnees)
         lignes = enregistrer_parts(pointage, descriptions)
         self._ajouter_commentaires(pointage)
         apres_modification([(moi.pk, pointage.date)], lignes)
+        self._appliquer_ligne(pointage, changements_ligne)
         return self._relire(pointage)
 
     @transaction.atomic
@@ -252,6 +286,7 @@ class PointageSerializer(serializers.ModelSerializer):
         date_avant = pointage.date
         avant = infos_pour_retrait(pointage)
         descriptions = donnees.pop('descriptions', None)
+        changements_ligne = self._extraire_ligne(donnees)
         self._appliquer_quantites(donnees.pop('quantites', None), donnees.pop('quantites_lineaires', None),
                                   descriptions if descriptions is not None else [p.description for p in pointage.parts.select_related('description__projet__affaire')])
         pointage = super().update(pointage, donnees)
@@ -264,6 +299,7 @@ class PointageSerializer(serializers.ModelSerializer):
         retirer_de_la_feuille(avant, pointage.employe)
         self._ajouter_commentaires(pointage)
         apres_modification([(pointage.employe_id, date_avant), (pointage.employe_id, pointage.date)], lignes)
+        self._appliquer_ligne(pointage, changements_ligne)
         return self._relire(pointage)
 
     @staticmethod

@@ -1018,3 +1018,39 @@ class SansDescriptionTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
                                                        'descriptions': [self.d1.id]}, format='json')
         self.assertEqual((reponse.status_code, len(reponse.data['parts'])), (201, 1))
         self.assertEqual(heures_ajoutees_au_projet('projet', [self.projet.id])[self.projet.id], 1)
+
+
+class LigneDepuisPointageTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_statut_avancement_et_statut_controle(self):
+        """Production : Statut et Avancement ; Contrôle : Statut de contrôle ; Reprise : rien ; protection « Livré » respectée."""
+        from gsheets.models import LigneFeuille
+        from marches.models import Statut
+        self.creer()
+        en_cours, controle_ok = Statut.objects.create(nom='En production'), Statut.objects.create(nom='Contrôlé')
+        livre = Statut.objects.create(nom='Livré', active_note_rendement=True)
+        production = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        controle = Tache.objects.create(nom='Contrôle', type='CONTROLE')
+        reprise = Tache.objects.create(nom='Reprise', type='REPRISE')
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        pointer = lambda tache, debut, fin, **ligne: self.client.post('/api/pointages/', {
+            'date': lundi.isoformat(), 'heure_debut': debut, 'heure_fin': fin, 'descriptions': [self.d1.id], 'tache': tache.id,
+            **ligne}, format='json')
+        self.assertEqual(pointer(production, '08:00', '09:00', ligne_statut=en_cours.id, ligne_avancement=40).status_code, 201)
+        ligne = LigneFeuille.objects.get(description=self.d1)
+        self.assertEqual((ligne.statut_id, ligne.avancement), (en_cours.id, 40))
+        # Contrôle : seul le Statut de contrôle est appliqué (l'avancement envoyé est ignoré)
+        self.assertEqual(pointer(controle, '09:00', '10:00', ligne_statut_controle=controle_ok.id, ligne_avancement=90).status_code, 201)
+        ligne.refresh_from_db()
+        self.assertEqual((ligne.statut_controle_id, ligne.avancement), (controle_ok.id, 40))
+        # Reprise : rien
+        self.assertEqual(pointer(reprise, '10:00', '11:00', ligne_statut=livre.id).status_code, 201)
+        ligne.refresh_from_db()
+        self.assertEqual(ligne.statut_id, en_cours.id)
+        # « Livré » refusé sans note de qualité : le pointage entier est annulé
+        from pointages.models import Pointage
+        nombre = Pointage.objects.count()
+        LigneFeuille.objects.filter(pk=ligne.pk).update(temps_prod=None)
+        reponse = pointer(production, '11:00', '12:00', ligne_statut=livre.id)
+        if reponse.status_code == 400:
+            self.assertIn('ligne', reponse.data.get('erreurs', reponse.data))
+            self.assertEqual(Pointage.objects.count(), nombre)

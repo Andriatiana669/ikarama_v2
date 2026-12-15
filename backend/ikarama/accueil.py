@@ -22,18 +22,26 @@ from autorisations.permissions import est_administrateur
 from utilisateurs.serializers import EmployeResumeSerializer
 
 
-def _lignes_en_alerte(lignes, limite=12):
-    from gsheets.services import alerte_ligne
+def _lignes_en_alerte(lignes, limite=12, moi=None):
+    """Lignes dont le Temps de prod approche / dépasse le Temps Estimatif, ou le Temps de contrôle le Temps Estimatif Contrôle."""
+    from gsheets.models import ParametresTempsEstimatif
+    from gsheets.services import alerte_controle_ligne, alerte_ligne, estimatif_controle
+    reglages = ParametresTempsEstimatif.actuels()
     resultat = []
     for l in lignes.filter(temps_prod__gt=0).select_related(
-            'feuille', 'employe', 'statut', 'description__projet__affaire', 'description__projet__rendement'):
-        alerte = alerte_ligne(l)
+            'feuille', 'employe', 'controleur', 'statut', 'description__projet__affaire', 'description__projet__rendement'):
+        commun = {'feuille': l.feuille.nom, 'feuille_id': l.feuille_id, 'numero': l.numero, 'description': l.description.nom,
+                  'affaire': l.description.projet.affaire.nom, 'temps_prod': float(l.temps_prod)}
+        alerte = alerte_ligne(l) if moi is None or l.employe_id == moi.pk else None   # « moi » : mes lignes d'Employé
         if alerte:
-            resultat.append({
-                'alerte': alerte, 'feuille': l.feuille.nom, 'feuille_id': l.feuille_id, 'numero': l.numero,
-                'description': l.description.nom, 'affaire': l.description.projet.affaire.nom,
-                'employe': l.employe.identifiant if l.employe else None, 'temps_prod': float(l.temps_prod),
-            })
+            resultat.append({**commun, 'type': 'production', 'alerte': alerte,
+                             'employe': l.employe.identifiant if l.employe else None})
+        controle = alerte_controle_ligne(l) if moi is None or l.controleur_id == moi.pk else None   # … et de Contrôleur
+        if controle:
+            resultat.append({**commun, 'type': 'controle', 'alerte': controle,
+                             'employe': l.controleur.identifiant if l.controleur else None,
+                             'temps_controle': float(l.temps_controle or 0),
+                             'estimatif_controle': float(estimatif_controle(l.temps_prod, reglages) or 0)})
     resultat.sort(key=lambda x: (x['alerte'] != 'rouge', -x['temps_prod']))
     return {'nombre': len(resultat), 'rouges': sum(1 for x in resultat if x['alerte'] == 'rouge'), 'lignes': resultat[:limite]}
 
@@ -72,7 +80,8 @@ class AccueilView(APIView):
                 'minutes_aujourdhui': par_jour.get(aujourd_hui, 0),
                 'minutes_semaine': sum(par_jour.values()),
                 'erreurs': erreurs_pointage(moi, lundi, aujourd_hui),
-                'alertes': _lignes_en_alerte(LigneFeuille.objects.filter(employe=moi, description__isnull=False)),
+                'alertes': _lignes_en_alerte(LigneFeuille.objects.filter(Q(employe=moi) | Q(controleur=moi), description__isnull=False),
+                                             moi=moi),
             }
 
         # --- Mon équipe : pointages incomplets de la semaine en cours ------------------------

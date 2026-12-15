@@ -437,7 +437,8 @@ class ParametresTempsEstimatifView(APIView):
     @staticmethod
     def _donnees(p):
         from rendements.models import ParametresRendement
-        return {'unite': p.unite, 'marge': p.marge, 'couleur_rouge': p.couleur_rouge, 'couleur_orange': p.couleur_orange,
+        return {'unite': p.unite, 'marge': p.marge, 'controle_pourcentage': p.controle_pourcentage,
+                'couleur_rouge': p.couleur_rouge, 'couleur_orange': p.couleur_orange,
                 'heures_par_jour': float(ParametresRendement.actuels().heures_par_jour)}
 
     def get(self, request):
@@ -463,6 +464,12 @@ class ParametresTempsEstimatifView(APIView):
         except (TypeError, ValueError, AssertionError):
             erreurs['marge'] = ['Nombre entier de 0 à 99.']
             marge = p.marge
+        try:
+            controle = int(request.data.get('controle_pourcentage', p.controle_pourcentage))
+            assert 1 <= controle <= 500
+        except (TypeError, ValueError, AssertionError):
+            erreurs['controle_pourcentage'] = ['Nombre entier de 1 à 500.']
+            controle = p.controle_pourcentage
         couleurs = {}
         for champ in ('couleur_rouge', 'couleur_orange'):
             valeur = str(request.data.get(champ, getattr(p, champ))).strip()
@@ -471,7 +478,7 @@ class ParametresTempsEstimatifView(APIView):
             couleurs[champ] = valeur.upper()
         if erreurs:
             return Response(erreurs, status=400)
-        p.unite, p.marge = unite, marge
+        p.unite, p.marge, p.controle_pourcentage = unite, marge, controle
         for champ, valeur in couleurs.items():
             setattr(p, champ, valeur)
         p.save()

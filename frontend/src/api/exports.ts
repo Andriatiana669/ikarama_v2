@@ -8,7 +8,7 @@ export interface ParametresExports {
   feuilles: boolean
   feuilles_presentation: 'onglets' | 'tableau'
   pointages: boolean
-  pointages_periode: 'veille' | 'semaine' | 'mois'
+  pointages_periode: 'tout' | 'veille' | 'semaine' | 'mois'
   tableau_suivi: boolean
   conservation_jours: number
   /** Emplacements (réglés sur le serveur, non modifiables ici) : sauvegardes de la base et fichiers Excel */

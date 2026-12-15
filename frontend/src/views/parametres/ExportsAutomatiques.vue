@@ -117,7 +117,7 @@ const taille = (o: number) => (o < 1024 * 1024 ? `${Math.max(1, Math.round(o / 1
           <label><input v-model="reglages.pointages" type="checkbox" :disabled="!peutModifier" />
             <span><span class="gras">Pointages</span>
               <select v-model="reglages.pointages_periode" class="saisie petit" :disabled="!peutModifier || !reglages.pointages">
-                <option value="veille">La veille</option><option value="semaine">Les 7 derniers jours</option><option value="mois">Les 31 derniers jours</option></select></span></label>
+                <option value="tout">Tous les pointages</option><option value="veille">La veille</option><option value="semaine">Les 7 derniers jours</option><option value="mois">Les 31 derniers jours</option></select></span></label>
           <label><input v-model="reglages.tableau_suivi" type="checkbox" :disabled="!peutModifier" />
             <span><span class="gras">Tableau de suivi</span></span></label>
         </fieldset>

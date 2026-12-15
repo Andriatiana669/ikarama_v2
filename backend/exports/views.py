@@ -53,7 +53,7 @@ class ParametresExportsView(APIView):
                 setattr(p, champ, bool(d[champ]))
         if d.get('feuilles_presentation') in ('onglets', 'tableau'):
             p.feuilles_presentation = d['feuilles_presentation']
-        if d.get('pointages_periode') in ('veille', 'semaine', 'mois'):
+        if d.get('pointages_periode') in ('tout', 'veille', 'semaine', 'mois'):
             p.pointages_periode = d['pointages_periode']
         p.save()
         return Response(_donnees(p))

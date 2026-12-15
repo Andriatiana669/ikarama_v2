@@ -80,6 +80,14 @@ async function enregistrer() {
         </div>
         <p class="texte-petit texte-doux">La couleur disparaît dès que la ligne a le statut qui « Active la note de rendement » (Marchés > Statuts).</p>
 
+        <div class="controle">
+          <span class="champ-libelle">Temps Estimatif Contrôle</span>
+          <label class="marge"><input v-model.number="p.controle_pourcentage" class="saisie" type="number" min="1" max="500" step="1"
+            aria-label="Pourcentage du Temps de prod" /> % du Temps de prod</label>
+          <span class="texte-xs texte-doux">Colonne des feuilles ; la cellule prend les mêmes couleurs quand le Temps de contrôle s’en approche (même marge)
+            ou le dépasse, avec une notification à l’Employé, au Contrôleur et aux responsables.</span>
+        </div>
+
         <div class="apercu" aria-label="Aperçu">
           <span class="texte-xs texte-doux">Aperçu, pour un Temps Estimatif de 10 h :</span>
           <div class="ligne-apercu">Temps de prod 6 h : pas de couleur</div>
@@ -103,6 +111,8 @@ async function enregistrer() {
 .bascule button.actif { background: var(--marine); color: #fff; }
 .regles { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--e4); }
 .regle { display: flex; flex-direction: column; gap: var(--e2); }
+.controle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--e3); margin-top: var(--e3); padding-top: var(--e3); border-top: 1px solid var(--bordure); }
+.controle .texte-xs { flex-basis: 100%; }
 .marge { display: inline-flex; align-items: center; gap: var(--e2); font-size: var(--taille-s); font-weight: 600; }
 .marge .saisie { width: 80px; text-align: right; }
 .apercu { display: flex; flex-direction: column; gap: 4px; max-width: 480px; }

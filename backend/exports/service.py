@@ -82,11 +82,13 @@ def _feuilles(fichier, presentation):
 def _pointages(fichier, periode):
     from ikarama.vues import classeur_excel
     from pointages.models import Pointage
-    jours = {'veille': 1, 'semaine': 7, 'mois': 31}[periode]
-    fin = maintenant().date() - timedelta(days=1)
-    debut = fin - timedelta(days=jours - 1)
+    pointages = Pointage.objects.all()
+    if periode != 'tout':   # « tout » : tous les pointages existants (y compris ceux à venir)
+        jours = {'veille': 1, 'semaine': 7, 'mois': 31}[periode]
+        fin = maintenant().date() - timedelta(days=1)
+        pointages = pointages.filter(date__gte=fin - timedelta(days=jours - 1), date__lte=fin)
     lignes = []
-    for p in (Pointage.objects.filter(date__gte=debut, date__lte=fin).order_by('date', 'employe__code_barre', 'heure_debut')
+    for p in (pointages.order_by('date', 'employe__code_barre', 'heure_debut')
               .select_related('employe', 'tache', 'projet__affaire', 'projet__prestation')
               .prefetch_related('parts__description__projet__affaire', 'parts__description__projet__prestation')):
         parts = list(p.parts.all())

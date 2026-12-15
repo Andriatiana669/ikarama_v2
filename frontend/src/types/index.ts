@@ -373,6 +373,9 @@ export interface LigneFeuille {
   peut_modifier: boolean
   /** Paramètres > Livrable : ligne d'un projet entièrement livré (lecture seule) */
   verrouille_livre?: boolean
+  /** Temps Estimatif Contrôle (h) = Temps de prod × % ; alerte selon le Temps de contrôle */
+  temps_estimatif_controle?: string | null
+  alerte_controle?: 'orange' | 'rouge' | null
   /** Nombre de reprises et critères (responsables) */
   peut_saisir_controle: boolean
   /** Temps Estimatif en heures (Quantité ÷ Rendement objectif × heures par jour) */
@@ -537,6 +540,10 @@ export interface LigneDeDescription {
   feuille: string
   numero: number
   statut: { nom: string; couleur: string } | null
+  /** Valeurs actuelles, modifiables au pointage (Production : statut, avancement ; Contrôle : statut de contrôle) */
+  statut_id?: Identifiant | null
+  avancement?: number | null
+  statut_controle_id?: Identifiant | null
   mes_roles: TypeTache[]
   occupants: Record<'PRODUCTION' | 'CONTROLE' | 'REPRISE', string | null>
 }

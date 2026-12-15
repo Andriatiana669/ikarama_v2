@@ -275,6 +275,8 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
             return {
                 'id': ligne.id, 'feuille': ligne.feuille.nom, 'numero': ligne.numero,
                 'statut': {'nom': ligne.statut.nom, 'couleur': ligne.statut.couleur} if ligne.statut else None,
+                # Mon temps : Statut / Avancement (Production) et Statut de contrôle (Contrôle) modifiables au pointage
+                'statut_id': ligne.statut_id, 'avancement': ligne.avancement, 'statut_controle_id': ligne.statut_controle_id,
                 'mes_roles': [t for t, (champ, _, _) in COLONNES.items() if getattr(ligne, f'{champ}_id') == employe.pk],
                 'occupants': {t: (getattr(ligne, champ).identifiant if getattr(ligne, champ) else None)
                               for t, (champ, _, _) in COLONNES.items()},

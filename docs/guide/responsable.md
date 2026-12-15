@@ -144,6 +144,13 @@ nouvelle prestation et son rendement objectif ; la prestation est cochée pour l
 la feuille de la nouvelle prestation (ou restent dans leur feuille, qui couvre alors aussi la nouvelle prestation) et
 gardent une trace dans leur historique. Un projet livré verrouillé ne peut pas être transféré.
 
+## Temps Estimatif Contrôle
+
+Colonne des feuilles (entre « Statut de contrôle » et « Temps de contrôle ») : **Temps de prod × 20 %** (pourcentage
+réglable dans Paramètres > Temps Estimatif). La cellule devient orange quand le Temps de contrôle s'en approche (même
+marge que le Temps Estimatif) et rouge quand il le dépasse ; l'Employé, le Contrôleur et les responsables de l'affaire
+sont alors notifiés, et la ligne apparaît dans « lignes à surveiller » de l'Accueil (étiquette « Contrôle »).
+
 ## Exports
 
 L'export d'une feuille porte le **nom de la feuille** (fichier et onglet). Dans **Mes feuilles**, **Exporter tout**

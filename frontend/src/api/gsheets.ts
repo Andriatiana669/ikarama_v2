@@ -54,6 +54,8 @@ export interface ParametresTempsEstimatif {
   unite: 'heures' | 'jours'
   /** Marge avant le rouge, en % : orange dès (100 − marge) % du Temps Estimatif */
   marge: number
+  /** Temps Estimatif Contrôle = Temps de prod × ce pourcentage */
+  controle_pourcentage?: number
   couleur_rouge: string
   couleur_orange: string
   /** Lecture seule (Paramètres > Rendement & Note) */

@@ -147,10 +147,12 @@ class ParametresTempsEstimatif(models.Model):
       Ligne en rouge  : Temps de prod ≥ Temps Estimatif
       Ligne en orange : Temps de prod ≥ Temps Estimatif × (100 − marge) %
       Plus de couleur quand la ligne a le statut qui « Active la note de rendement ».
+      Temps Estimatif Contrôle = Temps de prod × controle_pourcentage % (même règle de couleurs avec le Temps de contrôle)
     """
     UNITES = [('heures', 'Heures'), ('jours', 'Jours')]
     unite = models.CharField('unité par défaut', max_length=6, choices=UNITES, default='heures')
     marge = models.PositiveSmallIntegerField('marge avant le rouge (%)', default=20)
+    controle_pourcentage = models.PositiveSmallIntegerField('Temps Estimatif Contrôle (% du Temps de prod)', default=20)
     couleur_rouge = models.CharField('couleur « dépassé »', max_length=7, default='#E94242')
     couleur_orange = models.CharField('couleur « proche »', max_length=7, default='#F59E0B')
     modifie_le = models.DateTimeField(auto_now=True)

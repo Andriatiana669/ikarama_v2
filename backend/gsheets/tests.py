@@ -754,3 +754,30 @@ class PassageLivreTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         classeur = load_workbook(io.BytesIO(self.client.get('/api/gsheets/feuilles/exporter-tout/', {'mode': 'tableau'}).content))
         onglet = classeur.active
         self.assertEqual((onglet['A1'].value, onglet['B1'].value, onglet.max_row), ('Feuille', 'ID', 3))
+
+
+class TempsEstimatifControleTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_estimatif_controle_et_alerte(self):
+        """Temps Estimatif Contrôle = 20 % du Temps de prod (réglable) ; couleur et notification au Contrôleur et aux responsables."""
+        from gsheets.models import ParametresTempsEstimatif
+        from gsheets.serializers import LigneSerializer
+        from notifications.models import Notification
+        from pointages.services import signaler_alerte_controle
+        feuille = self.creer().data
+        ligne = LigneFeuille.objects.filter(feuille_id=feuille['id']).order_by('numero').first()
+        LigneFeuille.objects.filter(pk=ligne.pk).update(temps_prod=10, temps_controle=1, controleur=self.membre)
+        ligne.refresh_from_db()
+        calcul = LigneSerializer(context={})
+        self.assertEqual((calcul.get_temps_estimatif_controle(ligne), calcul.get_alerte_controle(ligne)), ('2.00', None))
+        ligne.temps_controle = Decimal('1.7')                           # ≥ 80 % de 2 h (marge 20 %) : orange
+        self.assertEqual(calcul.get_alerte_controle(ligne), 'orange')
+        ligne.temps_controle = Decimal('2.5')
+        self.assertEqual(calcul.get_alerte_controle(ligne), 'rouge')
+        signaler_alerte_controle(ligne, None, 'rouge')
+        destinataires = set(Notification.objects.filter(cle__startswith='alerte-controle').values_list('destinataire_id', flat=True))
+        self.assertIn(self.membre.id, destinataires)                     # le Contrôleur
+        self.assertIn(self.moi.id, destinataires)                        # un responsable
+        p = ParametresTempsEstimatif.actuels()
+        p.controle_pourcentage = 30
+        p.save()
+        self.assertEqual(LigneSerializer(context={}).get_temps_estimatif_controle(ligne), '3.00')
