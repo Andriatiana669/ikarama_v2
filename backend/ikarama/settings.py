@@ -87,6 +87,7 @@ INSTALLED_APPS = [
     'affichage_ev',
     'profils',
     'exports',            # Paramètres > Exports automatiques
+    'citations',          # Paramètres > Citations (citation du jour de l'Accueil)
 ]
 
 MIDDLEWARE = [

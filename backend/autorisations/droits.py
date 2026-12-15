@@ -59,6 +59,8 @@ MODULES = {
                             'aide': 'L’historique des membres d’une affaire (ajouts, retraits, passages permanent <-> renfort).'},
     'tableau_suivi': {'libelle': 'Tableau de suivi', 'cible': 'affaires', 'actions': ['voir', 'exporter'],
                       'aide': 'Le suivi par projet / commune : statut, avancement, créateur, dernières modifications.'},
+    'parametres_citations': {'libelle': 'Paramètres > Citations', 'cible': None, 'actions': ['voir', 'modifier'],
+                             'aide': 'La liste des citations ; l’Accueil en affiche une, tirée au hasard chaque jour.'},
     'parametres_exports': {'libelle': 'Paramètres > Exports automatiques', 'cible': None, 'actions': ['voir', 'modifier'],
                            'aide': 'Les exports quotidiens (sauvegarde de la base, fichiers Excel) vers le dossier partagé.'},
     'parametres_messages': {'libelle': 'Paramètres > Messages de livraison', 'cible': None, 'actions': ['voir', 'modifier'],

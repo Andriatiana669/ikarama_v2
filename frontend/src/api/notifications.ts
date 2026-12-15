@@ -41,7 +41,11 @@ interface ErreurPointage { date: string; type: 'INCOMPLET' | 'PAUSE'; message: s
 export interface Accueil {
   employe: EmployeResume | null
   date: string
+  /** Paramètres > Citations : tirée au hasard chaque jour (null s'il n'y en a pas) */
+  citation?: { id: number; texte: string; auteur: string } | null
   moi?: {
+    /** Créneaux non pointés d'aujourd'hui (07:30–16:30), ex. « 09:30 - 11:30 » */
+    non_pointe?: string[]
     /** Mon planning : les 7 prochains jours */
     planning: { date: string; ouvrable: boolean; projets: { projet: string; affaire: string; prestation: string }[] }[]
     semaine: { date: string; minutes: number; ouvrable: boolean; futur: boolean }[]

@@ -8,7 +8,7 @@
   - ordre manuel : deplacable + @deplacer="(ids) => ..." (poignée ≡ à gauche, glisser-déposer)
 -->
 <script setup lang="ts" generic="T extends Record<string, any>">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, shallowRef } from 'vue'
 import type { Colonne } from '@/types'
 import UiChargement from './UiChargement.vue'
 import UiEtatVide from './UiEtatVide.vue'
@@ -68,6 +68,45 @@ function finDeplacement() {
   }, 400)
 }
 
+// Colonnes figées (Colonne.figee) : collées à gauche pendant le défilement horizontal ; leur position « left »
+// est la somme des largeurs des colonnes figées qui les précèdent (mesurées, et remesurées si elles changent).
+const table = ref<HTMLTableElement | null>(null)
+const decalages = ref<Record<string, number>>({})
+const figees = computed(() => props.colonnes.filter((c) => c.figee).map((c) => c.cle))
+const derniereFigee = computed(() => figees.value[figees.value.length - 1])
+function mesurer() {
+  if (!figees.value.length || !table.value) return
+  const entetes = Array.from(table.value.querySelectorAll<HTMLElement>('thead th'))
+  let gauche = 0
+  const resultat: Record<string, number> = {}
+  for (const th of entetes) {
+    const cle = th.dataset.cle
+    if (cle === undefined && !th.classList.contains('col-poignee')) break
+    if (cle !== undefined && !figees.value.includes(cle)) break
+    if (cle !== undefined) resultat[cle] = gauche
+    gauche += th.getBoundingClientRect().width
+  }
+  if (JSON.stringify(resultat) !== JSON.stringify(decalages.value)) decalages.value = resultat
+}
+let observateur: ResizeObserver | null = null
+onMounted(() => {
+  nextTick(mesurer)
+  if (typeof ResizeObserver !== 'undefined' && table.value) {
+    observateur = new ResizeObserver(() => mesurer())
+    observateur.observe(table.value)
+  }
+})
+onUpdated(() => nextTick(mesurer))
+onBeforeUnmount(() => observateur?.disconnect())
+const styleFigee = (cle: string) => (cle in decalages.value ? { left: `${decalages.value[cle]}px` } : undefined)
+const classeFigee = (cle: string) => (figees.value.includes(cle) ? { figee: true, 'figee-derniere': cle === derniereFigee.value } : {})
+/** Couleur de la ligne reprise par ses cellules figées (sinon le texte défilant apparaîtrait dessous) */
+function styleLigneComplet(ligne: T) {
+  const style = props.styleLigne?.(ligne) as Record<string, string> | undefined
+  if (!figees.value.length) return style
+  return { ...(style ?? {}), '--fond-ligne': style?.background ?? style?.backgroundColor ?? 'var(--surface)' }
+}
+
 const valeur = (ligne: T, cle: string) =>
   cle.split('.').reduce<any>((objet, morceau) => objet?.[morceau], ligne) ?? '—'
 
@@ -95,15 +134,16 @@ function surClavier(evenement: KeyboardEvent, ligne: T) {
     <div v-if="erreur" class="alerte alerte-erreur" role="alert">
       <i class="bi bi-exclamation-triangle" aria-hidden="true" />{{ erreur }}
     </div>
-    <table v-else class="tableau">
+    <table v-else ref="table" class="tableau" :class="{ 'avec-figees': figees.length }">
       <thead>
         <tr>
           <th v-if="deplacable" class="col-poignee"><span class="masque-visuel">Ordre</span></th>
           <th
             v-for="colonne in colonnes"
             :key="colonne.cle"
-            :class="classeAlignement(colonne)"
-            :style="colonne.largeur ? { width: colonne.largeur } : undefined"
+            :data-cle="colonne.cle"
+            :class="[classeAlignement(colonne), classeFigee(colonne.cle)]"
+            :style="{ ...(colonne.largeur ? { width: colonne.largeur } : {}), ...(styleFigee(colonne.cle) ?? {}) }"
             :aria-sort="sensTri(colonne)"
           >
             <button v-if="colonne.triable" class="entete-triable" type="button" @click="trier(colonne)">
@@ -124,7 +164,7 @@ function surClavier(evenement: KeyboardEvent, ligne: T) {
           v-for="(ligne, index) in lignesAffichees"
           :key="ligne[cle]"
           :class="{ cliquable, choisie: selection !== undefined && selection === ligne[cle], deplacee: indexDeplace === index }"
-          :style="styleLigne?.(ligne)"
+          :style="styleLigneComplet(ligne)"
           :aria-selected="selection !== undefined ? selection === ligne[cle] : undefined"
           @dragover.prevent="deplacable && survol(index)"
           @drop.prevent="deplacable && finDeplacement()"
@@ -143,7 +183,7 @@ function surClavier(evenement: KeyboardEvent, ligne: T) {
           >
             <i class="bi bi-list" aria-hidden="true" />
           </td>
-          <td v-for="colonne in colonnes" :key="colonne.cle" :class="classeAlignement(colonne)">
+          <td v-for="colonne in colonnes" :key="colonne.cle" :class="[classeAlignement(colonne), classeFigee(colonne.cle)]" :style="styleFigee(colonne.cle)">
             <slot :name="`cellule-${colonne.cle}`" :ligne="ligne" :valeur="valeur(ligne, colonne.cle)">
               {{ valeur(ligne, colonne.cle) }}
             </slot>
@@ -162,6 +202,13 @@ function surClavier(evenement: KeyboardEvent, ligne: T) {
 </template>
 
 <style scoped>
+/* Colonnes figées : collées à gauche, au-dessus des autres cellules ; trait d'ombre après la dernière */
+.tableau.avec-figees .figee { position: sticky; z-index: 2; }
+.tableau.avec-figees td.figee { background: var(--fond-ligne, var(--surface)); }
+.tableau.avec-figees th.figee { z-index: 5; background: var(--surface-douce); }
+.tableau.avec-figees td.figee-derniere { box-shadow: 2px 0 0 var(--bordure-forte); }
+.tableau.avec-figees th.figee-derniere { box-shadow: 2px 0 0 var(--bordure-forte), inset 0 -1px 0 var(--bordure); }
+.tableau.avec-figees tbody tr.cliquable:hover td.figee { background: var(--surface-douce); }
 .entete-triable {
   display: inline-flex;
   align-items: center;

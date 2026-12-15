@@ -103,6 +103,16 @@ Dans une feuille :
 
 La grille de votre semaine, une ligne par affaire et par tâche (celle d'autres personnes seulement si un rôle vous le permet). Naviguez avec **Semaine précédente / suivante**. L'icône message d'une case affiche le détail des pointages. Un total de jour ouvrable est **rouge** quand sa H_Durée n'atteint pas 8 h.
 
+## L'Accueil
+
+En haut, **ma journée** (heures pointées sur 8 h, ce qui reste, les créneaux non pointés d'aujourd'hui) et la
+**citation du jour**. Puis **Ma semaine · Mon temps** : les erreurs de la semaine (cliquez pour les corriger dans Mon
+temps), les 7 jours en couleur (vert complet, rouge erreur, orange incomplet, gris week-end) et les chiffres de la
+semaine. En dessous, selon votre rôle : mon planning, mes lignes à surveiller, mon équipe, mes affaires, les contrôles
+de cohérence et l'activité récente des feuilles.
+
+Dans les feuilles, les colonnes **ID** et **Employé** restent visibles quand on fait défiler le tableau vers la droite.
+
 ## Mettre à jour la ligne de feuille en pointant
 
 Dans le formulaire de pointage (Mon temps), une fois la tâche et la description choisies, la section **Ligne de

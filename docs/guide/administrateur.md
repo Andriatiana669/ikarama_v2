@@ -20,6 +20,7 @@ L'accueil ajoute le nombre de problèmes des **Contrôles de cohérence** et l'*
 | **Rendement & Note** | Heures par jour, note objectif, note maximale, tranches de la note de qualité |
 | **Graphiques** | Sources autorisées du Rendement (Feuilles, Pointages), Synchronisation des données (mêmes affaires et prestations dans les onglets, pour tout le monde), camembert du temps, courbes d'Evolution, barres de Réel vs Objectif, seuils de l'Analyse |
 | **Temps Estimatif** | Unité par défaut, marge avant le rouge, couleurs des lignes |
+| **Citations** | La liste des citations ; l'Accueil en affiche une, tirée au hasard chaque jour (la même pour tous toute la journée). Module « Paramètres > Citations » (Voir, Modifier) |
 | **Messages de livraison** | Les messages reçus avec des confettis quand un projet est livré (pour tout le monde, bon, moyen, faible rendement), les seuils de note et l'activation. Module « Paramètres > Messages de livraison » (Voir, Modifier) |
 | **Livrable** | Les projets / communes **entièrement livrés** (toutes leurs lignes au statut qui active la note de rendement) sont **verrouillés** : plus de pointage (ajout, modification, suppression, import) ni de saisie dans leurs lignes de feuille. Un interrupteur règle leur affichage dans Mon temps (grisés, ou masqués). Cette page seule les **débloque** (avec un motif) ou les **rebloque** ; un journal garde qui a fait quoi. Accès : module « Paramètres > Livrable » (Voir ; Modifier = débloquer / rebloquer) |
 | **Vérification des droits** | Pourquoi une personne a (ou n'a pas) un droit : sa **fiche** (postes, accès au site, rôles appliqués et comment, grille complète avec les raisons), la **comparaison de deux personnes** (seulement les différences, expliquées), et les **anomalies** (attributions qui ne correspondent à personne, intitulés écrits de plusieurs façons, rôles sans effet, refus qui annulent un droit, personnes sans rôle) |
@@ -71,6 +72,9 @@ superadmin** n'y a accès que par un rôle. Il faut le droit sur « Tableau Livr
 
 Tous ces tableaux, comme celui de Paramètres > Livrable, utilisent le composant des feuilles (pagination, filtres,
 colonnes, recherche, export).
+
+**Rendement total** (Paramètres > Rendement & Note) : Quantité ÷ (Temps de prod + temps cochés) × heures par jour ; par
+défaut le Temps de reprise est compté et le Temps de contrôle ne l'est pas. La Note de rendement en dépend.
 
 **Marchés > Type de membre** et **Tableau de suivi** : aucun droit de base ; à donner par un rôle (Voir, Exporter,
 périmètre d'affaires). Le superadmin y a accès.

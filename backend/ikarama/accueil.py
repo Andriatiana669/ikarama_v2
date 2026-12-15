@@ -57,7 +57,9 @@ class AccueilView(APIView):
         moi = getattr(request.user, 'employe', None)
         aujourd_hui = aujourdhui()
         lundi = aujourd_hui - timedelta(days=aujourd_hui.weekday())
-        reponse = {'employe': EmployeResumeSerializer(moi).data if moi else None, 'date': aujourd_hui.isoformat()}
+        from citations.service import citation_du_jour
+        reponse = {'employe': EmployeResumeSerializer(moi).data if moi else None, 'date': aujourd_hui.isoformat(),
+                   'citation': citation_du_jour(aujourd_hui)}   # Paramètres > Citations, tirée au hasard chaque jour
 
         # --- Employé ---------------------------------------------------------------
         if moi:
@@ -73,7 +75,13 @@ class AccueilView(APIView):
                       .select_related('projet__affaire', 'projet__prestation')):
                 planning[a.date.isoformat()].append({'projet': a.projet.nom, 'affaire': a.projet.affaire.nom,
                                                      'prestation': a.projet.prestation.nom})
+            # Créneaux non pointés d'aujourd'hui (07:30–16:30), comme le formulaire de pointage
+            from pointages.calculs import creneaux_libres, minutes
+            libres = creneaux_libres([(minutes(p.heure_debut), minutes(p.heure_fin))
+                                      for p in pointages.filter(date=aujourd_hui)]) if est_ouvrable(aujourd_hui) else []
+            hhmm = lambda m: f'{m // 60:02d}:{m % 60:02d}'
             reponse['moi'] = {
+                'non_pointe': [f'{hhmm(d)} - {hhmm(f)}' for d, f in libres],
                 'planning': [{'date': (aujourd_hui + timedelta(days=i)).isoformat(), 'ouvrable': est_ouvrable(aujourd_hui + timedelta(days=i)),
                               'projets': planning.get((aujourd_hui + timedelta(days=i)).isoformat(), [])} for i in range(7)],
                 'semaine': semaine,

@@ -1,8 +1,9 @@
 <!--
-  Accueil : première page après la connexion (backend/ikarama/accueil.py).
-    Bandeau : salutation, date, semaine, raccourcis. Chiffres clés : aujourd'hui, semaine, erreurs, lignes à surveiller.
-    Gauche : ma semaine (barres et objectif 8 h), mon équipe (droit « Voir » de la Vérification).
-    Droite : mon planning (7 jours), mes lignes à surveiller, mes affaires (responsable), contrôles et activité (superadmin).
+  Accueil (backend/ikarama/accueil.py), d'après le croquis de décembre 2026 :
+    date et semaine ; ma journée (jauge, reste à pointer, créneaux non pointés) et citation du jour (Paramètres >
+    Citations) ; ma semaine · mon temps (erreurs, 7 jours en couleur, chiffres clés) ; puis, en deux colonnes, les
+    blocs qui concernent la personne : mon planning, contrôles de cohérence, mes lignes à surveiller, mon équipe,
+    mes affaires (avancement des feuilles), activité récente des feuilles.
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
@@ -12,7 +13,6 @@ import type { Accueil } from '@/api/notifications'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/store/auth'
 import { formatHeures, formatRelatif } from '@/utils/format'
-import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiBouton from '@/components/ui/UiBouton.vue'
 import UiChargement from '@/components/ui/UiChargement.vue'
 import UiEmploye from '@/components/ui/UiEmploye.vue'
@@ -30,10 +30,6 @@ onMounted(async () => {
   }
 })
 
-const bonjour = computed(() => {
-  const h = new Date().getHours()
-  return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'
-})
 const prenom = computed(() => donnees.value?.employe?.prenom_usuel || donnees.value?.employe?.prenom || '')
 const aujourdhui = new Date()
 const dateLongue = (() => {
@@ -45,220 +41,243 @@ const numeroSemaine = (() => {
   d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7))
   return Math.ceil(((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7)
 })()
-const jourCourt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')
 const dateCourte = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
 const nomJour = (d: string) => {
-  const t = new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })
+  const t = new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })
   return t.charAt(0).toUpperCase() + t.slice(1)
 }
+const heures = (m: number) => `${(m / 60).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} h`
 
-// Chiffres clés
-const objectifSemaine = computed(() => (donnees.value?.moi?.semaine.filter((j) => j.ouvrable).length ?? 5) * 8 * 60)
-const pct = (v: number, max: number) => Math.min(100, Math.round((v / Math.max(max, 1)) * 100))
-// Barres de la semaine : échelle sur 10 h, repère de l'objectif à 8 h
-const ECHELLE = 10 * 60
-const hauteur = (m: number) => `${Math.min(100, (m / ECHELLE) * 100)}%`
-const repere = `${(8 * 60 / ECHELLE) * 100}%`
+// Ma journée : jauge sur 8 h
+const OBJECTIF_JOUR = 8 * 60
+const minutesJour = computed(() => donnees.value?.moi?.minutes_aujourdhui ?? 0)
+const resteJour = computed(() => Math.max(0, OBJECTIF_JOUR - minutesJour.value))
+const CIRCONFERENCE = 2 * Math.PI * 52
+const arcJour = computed(() => `${Math.min(1, minutesJour.value / OBJECTIF_JOUR) * CIRCONFERENCE} ${CIRCONFERENCE}`)
+
+// Ma semaine : la couleur de chaque jour (complet, erreur, il manque, à venir, week-end)
+type EtatJour = 'complet' | 'erreur' | 'manque' | 'avenir' | 'weekend'
+const jours = computed(() => (donnees.value?.moi?.semaine ?? []).map((j) => {
+  const erreurs = (donnees.value?.moi?.erreurs ?? []).filter((e) => e.date === j.date)
+  let etat: EtatJour = 'avenir'
+  let detail = ''
+  if (!j.ouvrable) etat = 'weekend'
+  else if (erreurs.some((e) => e.type !== 'INCOMPLET')) { etat = 'erreur'; detail = 'Erreur' }
+  else if (erreurs.length || (!j.futur && j.minutes < OBJECTIF_JOUR && j.minutes > 0)) {
+    etat = j.futur ? 'avenir' : 'manque'
+    detail = `Il manque ${heures(Math.max(0, OBJECTIF_JOUR - j.minutes))}`
+  } else if (j.minutes >= OBJECTIF_JOUR) { etat = 'complet'; detail = 'Complet' }
+  return { ...j, etat, detail, nom: nomJour(j.date) }
+}))
+const objectifSemaine = computed(() => (donnees.value?.moi?.semaine.filter((j) => j.ouvrable).length ?? 5) * OBJECTIF_JOUR)
+const nbErreurs = computed(() => donnees.value?.moi?.erreurs.length ?? 0)
 
 // Mon équipe : les 8 plus gros manques, le reste sur demande
 const toutVoirEquipe = ref(false)
 const manquesAffiches = computed(() => (toutVoirEquipe.value ? donnees.value?.equipe?.manques : donnees.value?.equipe?.manques.slice(0, 8)) ?? [])
 const plusGrosManque = computed(() => Math.max(1, ...(donnees.value?.equipe?.manques ?? []).map((m) => m.manque_minutes)))
-
 const GRAVITES: Record<string, string> = { erreur: 'ko', attention: 'att', info: 'info' }
-const RACCOURCIS = computed(() => [
-  { libelle: 'Mon temps', icone: 'stopwatch', route: '/pointages/mon-temps' },
-  { libelle: 'Mes feuilles', icone: 'table', route: '/google-sheet/mes-feuilles' },
-  { libelle: 'Planning', icone: 'calendar-week', route: '/planning-projet' },
-  ...(auth.peut('voir', 'pointages_verification') ? [{ libelle: 'Vérification', icone: 'patch-check', route: '/pointages/verification' }] : []),
-])
 </script>
 
 <template>
-  <div class="page page-large">
-    <!-- Bandeau -->
-    <section class="bandeau">
-      <div class="salutation">
-        <UiAvatar v-if="donnees?.employe" :nom="donnees.employe.nom_affiche" :matricule="donnees.employe.code_barre" grand />
-        <div>
-          <h1>{{ bonjour }}{{ prenom ? `, ${prenom}` : '' }}</h1>
-          <p>{{ dateLongue }} · semaine {{ numeroSemaine }}</p>
-        </div>
-      </div>
-      <nav class="raccourcis" aria-label="Raccourcis">
-        <UiBouton variante="primaire" icone="plus-lg" class="pointer" @click="router.push('/pointages/mon-temps')">Pointer</UiBouton>
-        <RouterLink v-for="r in RACCOURCIS" :key="r.route" :to="r.route" class="raccourci"><i :class="`bi bi-${r.icone}`" aria-hidden="true" />{{ r.libelle }}</RouterLink>
-      </nav>
-    </section>
+  <div class="page page-large accueil">
+    <p class="date-semaine">{{ dateLongue }} · semaine {{ numeroSemaine }}</p>
 
     <UiChargement v-if="!donnees" />
     <template v-else>
-      <!-- Chiffres clés -->
-      <section v-if="donnees.moi" class="chiffres-cles" aria-label="Chiffres clés">
-        <article class="cle">
-          <i class="bi bi-sun icone-cle" aria-hidden="true" />
-          <div class="valeur-cle"><span class="libelle">Aujourd’hui</span><strong>{{ formatHeures(donnees.moi.minutes_aujourdhui) }}</strong>
-            <span class="sous">sur 8 h</span></div>
-          <div class="jauge"><span :style="{ width: `${pct(donnees.moi.minutes_aujourdhui, 480)}%` }" :class="{ plein: donnees.moi.minutes_aujourdhui >= 480 }" /></div>
-        </article>
-        <article class="cle">
-          <i class="bi bi-calendar-week icone-cle" aria-hidden="true" />
-          <div class="valeur-cle"><span class="libelle">Cette semaine</span><strong>{{ formatHeures(donnees.moi.minutes_semaine) }}</strong>
-            <span class="sous">sur {{ formatHeures(objectifSemaine) }}</span></div>
-          <div class="jauge"><span :style="{ width: `${pct(donnees.moi.minutes_semaine, objectifSemaine)}%` }" :class="{ plein: donnees.moi.minutes_semaine >= objectifSemaine }" /></div>
-        </article>
-        <RouterLink to="/pointages/mon-temps" class="cle lien-cle" :class="donnees.moi.erreurs.length ? 'alerte-cle' : 'ok-cle'">
-          <i class="bi icone-cle" :class="donnees.moi.erreurs.length ? 'bi-exclamation-triangle' : 'bi-check2-circle'" aria-hidden="true" />
-          <div class="valeur-cle"><span class="libelle">Erreurs de pointage</span><strong>{{ donnees.moi.erreurs.length }}</strong>
-            <span class="sous">{{ donnees.moi.erreurs.length ? 'à corriger cette semaine' : 'tout est en ordre' }}</span></div>
-        </RouterLink>
-        <article class="cle" :class="donnees.moi.alertes.rouges ? 'alerte-cle' : donnees.moi.alertes.nombre ? 'att-cle' : 'ok-cle'">
-          <i class="bi bi-hourglass-split icone-cle" aria-hidden="true" />
-          <div class="valeur-cle"><span class="libelle">Lignes à surveiller</span><strong>{{ donnees.moi.alertes.nombre }}</strong>
-            <span class="sous">{{ donnees.moi.alertes.rouges }} dépassée(s)</span></div>
-        </article>
+      <!-- Ma journée et citation du jour -->
+      <div class="rangee">
+        <section v-if="donnees.moi" class="carte carte-accueil journee" aria-label="Ma journée">
+          <div class="cercle-jour" role="img" :aria-label="`${heures(minutesJour)} pointées sur 8 h`">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="52" class="fond-jauge" />
+              <circle cx="60" cy="60" r="52" class="arc-jauge" :stroke-dasharray="arcJour" transform="rotate(-90 60 60)" />
+            </svg>
+            <span class="valeur-jauge"><strong>{{ heures(minutesJour) }}</strong><span>sur 8 h</span></span>
+          </div>
+          <div class="texte-journee">
+            <h1>Bonjour{{ prenom ? ` ${prenom}` : '' }}</h1>
+            <p v-if="resteJour">Encore {{ formatHeures(resteJour) }} pour compléter ta journée.</p>
+            <p v-else class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Journée complète.</p>
+            <p v-if="donnees.moi.non_pointe?.length" class="non-pointe">Non pointé ce jour (07:30 - 16:30) : {{ donnees.moi.non_pointe.join(', ') }}</p>
+            <UiBouton variante="primaire" icone="plus-lg" class="pointer" @click="router.push('/pointages/mon-temps')">Pointer</UiBouton>
+          </div>
+        </section>
+        <figure v-if="donnees.citation" class="carte carte-accueil citation">
+          <blockquote>« {{ donnees.citation.texte }} »</blockquote>
+          <figcaption v-if="donnees.citation.auteur">{{ donnees.citation.auteur }}</figcaption>
+        </figure>
+      </div>
+
+      <!-- Ma semaine · Mon temps -->
+      <section v-if="donnees.moi" class="carte carte-accueil semaine" aria-labelledby="titre-semaine">
+        <h2 id="titre-semaine" class="titre-centre">Ma semaine · Mon temps</h2>
+        <div v-if="donnees.moi.erreurs.length" class="erreurs-semaine">
+          <RouterLink v-for="(e, i) in donnees.moi.erreurs" :key="i" to="/pointages/mon-temps" class="erreur-semaine">{{ e.message }}</RouterLink>
+        </div>
+        <ul class="jours">
+          <li v-for="j in jours" :key="j.date" class="jour" :class="j.etat">
+            <span class="nom-jour">{{ j.nom }}</span>
+            <strong v-if="j.etat !== 'weekend' || j.minutes" class="heures-jour">{{ heures(j.minutes) }}</strong>
+            <span v-if="j.detail" class="detail-jour">{{ j.detail }}</span>
+          </li>
+        </ul>
+        <div class="chiffres">
+          <div class="chiffre"><span>Cette semaine</span><strong>{{ heures(donnees.moi.minutes_semaine) }}</strong><span>sur {{ heures(objectifSemaine) }}</span></div>
+          <RouterLink to="/pointages/mon-temps" class="chiffre" :class="nbErreurs ? 'ko' : 'ok'"><span>Erreurs de pointage</span><strong>{{ nbErreurs }}</strong>
+            <span>{{ nbErreurs ? 'à corriger cette semaine' : 'aucune' }}</span></RouterLink>
+          <div class="chiffre" :class="donnees.moi.alertes.rouges ? 'ko' : donnees.moi.alertes.nombre ? 'att' : 'ok'"><span>Lignes à surveiller</span>
+            <strong>{{ donnees.moi.alertes.nombre }}</strong><span>{{ donnees.moi.alertes.rouges }} dépassée(s)</span></div>
+        </div>
       </section>
 
-      <div class="colonnes">
-        <div class="colonne">
-          <!-- Ma semaine -->
-          <section v-if="donnees.moi" class="carte bloc">
-            <header class="tete"><h2><i class="bi bi-bar-chart" aria-hidden="true" /> Ma semaine</h2>
-              <RouterLink to="/pointages/mon-temps" class="voir">Mon temps <i class="bi bi-arrow-right" aria-hidden="true" /></RouterLink></header>
-            <div class="graphique" role="img" aria-label="Heures pointées par jour cette semaine">
-              <span class="repere" :style="{ bottom: repere }"><span>8 h</span></span>
-              <div v-for="j in donnees.moi.semaine" :key="j.date" class="jour" :class="{ weekend: !j.ouvrable, futur: j.futur }"
-                :title="`${dateCourte(j.date)} : ${formatHeures(j.minutes)}`">
-                <span class="heures">{{ j.minutes ? formatHeures(j.minutes) : '' }}</span>
-                <div class="colonne-barre"><div class="barre" :class="{ complet: j.minutes >= 480 }" :style="{ height: hauteur(j.minutes) }" /></div>
-                <span class="nom">{{ jourCourt(j.date) }}</span>
-              </div>
-            </div>
-            <ul v-if="donnees.moi.erreurs.length" class="erreurs">
-              <li v-for="e in donnees.moi.erreurs" :key="e.date + e.type">
-                <i class="bi" :class="e.type === 'PAUSE' ? 'bi-cup-hot' : 'bi-exclamation-circle'" aria-hidden="true" /> {{ e.message }}
-              </li>
-            </ul>
-            <p v-else class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Aucune erreur de pointage cette semaine.</p>
-          </section>
+      <!-- Blocs selon la personne : la grille se resserre d'elle-même -->
+      <div class="blocs">
+        <section v-if="donnees.moi" class="carte carte-accueil bloc">
+          <header class="tete"><h2>Mon planning</h2><RouterLink to="/planning-projet" class="voir">Planning <i class="bi bi-arrow-right" aria-hidden="true" /></RouterLink></header>
+          <ul class="planning">
+            <li v-for="(j, i) in donnees.moi.planning.filter((x) => x.ouvrable || x.projets.length)" :key="j.date" :class="{ aujourd: i === 0 }">
+              <span class="jour-planning">{{ i === 0 ? 'Aujourd’hui' : nomJour(j.date) }}</span>
+              <span v-if="j.projets.length" class="projets-planning">
+                <span v-for="p in j.projets" :key="p.projet" class="projet-planifie" :title="`${p.affaire} › ${p.prestation}`">{{ p.projet }}</span>
+              </span>
+              <span v-else class="texte-xs texte-leger">Rien de planifié</span>
+            </li>
+          </ul>
+        </section>
 
-          <!-- Mon équipe (droit « Voir » de la Vérification) -->
-          <section v-if="donnees.equipe" class="carte bloc">
-            <header class="tete"><h2><i class="bi bi-people" aria-hidden="true" /> Mon équipe : pointages incomplets</h2>
-              <span class="texte-xs texte-doux">semaine du {{ dateCourte(donnees.equipe.periode.debut) }} au {{ dateCourte(donnees.equipe.periode.fin) }}</span></header>
-            <div class="resume-equipe">
-              <span class="pastille-chiffre" :class="donnees.equipe.nb_manques ? 'ko' : 'ok'">{{ donnees.equipe.nb_manques }}</span>
-              personne(s) incomplète(s) sur {{ donnees.equipe.nb_equipe }}
-            </div>
-            <p v-if="!donnees.equipe.manques.length" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Tout le monde a pointé.</p>
-            <ul v-else class="manques">
-              <li v-for="m in manquesAffiches" :key="m.employe.id" :title="m.detail.join('\n')">
-                <UiEmploye :employe="m.employe" />
-                <span class="barre-manque"><span :style="{ width: `${(m.manque_minutes / plusGrosManque) * 100}%` }" /></span>
-                <span class="manque">−{{ formatHeures(m.manque_minutes) }}</span>
-              </li>
-            </ul>
-            <div class="pied-bloc">
-              <button v-if="(donnees.equipe.manques.length ?? 0) > 8" type="button" class="lien" @click="toutVoirEquipe = !toutVoirEquipe">
-                {{ toutVoirEquipe ? 'Voir moins' : `Voir les ${donnees.equipe.manques.length}` }}</button>
-              <RouterLink to="/pointages/verification" class="voir">Vérification <i class="bi bi-arrow-right" aria-hidden="true" /></RouterLink>
-            </div>
-          </section>
+        <section v-if="donnees.administrateur" class="carte carte-accueil bloc">
+          <header class="tete"><h2>Contrôles de cohérence</h2><RouterLink to="/parametres/controles" class="voir">Tout voir <i class="bi bi-arrow-right" aria-hidden="true" /></RouterLink></header>
+          <p v-if="!donnees.administrateur.total_controles" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Aucun problème détecté.</p>
+          <ul v-else class="controles">
+            <li v-for="c in donnees.administrateur.controles" :key="c.code">
+              <RouterLink :to="`/parametres/controles#${c.code}`" class="controle"><span class="pastille-chiffre" :class="GRAVITES[c.gravite]">{{ c.nombre }}</span>{{ c.titre }}</RouterLink>
+            </li>
+          </ul>
+        </section>
 
-          <!-- Mes affaires (responsable) -->
-          <section v-if="donnees.responsable" class="carte bloc">
-            <header class="tete"><h2><i class="bi bi-briefcase" aria-hidden="true" /> Mes affaires</h2>
-              <span class="texte-xs texte-doux">{{ donnees.responsable.nb_affaires }} affaire(s) en cours</span></header>
-            <p class="sous-titre"><span class="pastille-chiffre" :class="donnees.responsable.alertes.rouges ? 'ko' : 'info'">{{ donnees.responsable.alertes.nombre }}</span>
-              ligne(s) à surveiller, dont {{ donnees.responsable.alertes.rouges }} dépassée(s)</p>
-            <ul v-if="donnees.responsable.alertes.lignes.length" class="alertes">
-              <li v-for="l in donnees.responsable.alertes.lignes.slice(0, 5)" :key="`${l.feuille_id}-${l.numero}-${l.type}`">
-                <RouterLink :to="`/google-sheet/feuilles/${l.feuille_id}`" class="alerte-ligne" :class="l.alerte">
-                  <span class="pastille-alerte" />
-                  <span class="texte-alerte"><span class="gras">{{ l.description }}<span v-if="l.type === 'controle'" class="etiquette-controle">Contrôle</span></span>
-                    <span class="texte-xs texte-doux">{{ l.employe ?? (l.type === 'controle' ? 'sans Contrôleur' : 'sans Employé') }} · {{ l.feuille }}, ligne {{ l.numero }}</span></span>
-                  <span class="nowrap gras">{{ (l.type === 'controle' ? l.temps_controle ?? 0 : l.temps_prod).toLocaleString('fr-FR') }} h</span>
-                </RouterLink>
-              </li>
-            </ul>
-            <p class="sous-titre">Avancement des feuilles</p>
-            <ul class="feuilles">
-              <li v-for="f in donnees.responsable.feuilles" :key="f.id">
-                <RouterLink :to="`/google-sheet/feuilles/${f.id}`" class="gras">{{ f.nom }}</RouterLink>
-                <span class="texte-xs texte-doux">{{ f.nb_lignes }} ligne(s)</span>
-                <UiProgression :valeur="f.avancement" />
-              </li>
-            </ul>
-          </section>
-        </div>
+        <section v-if="donnees.moi" class="carte carte-accueil bloc">
+          <header class="tete"><h2>Mes lignes à surveiller</h2>
+            <span class="pastille-chiffre" :class="donnees.moi.alertes.rouges ? 'ko' : donnees.moi.alertes.nombre ? 'att' : 'ok'">{{ donnees.moi.alertes.nombre }}</span></header>
+          <p v-if="!donnees.moi.alertes.nombre" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Aucune ligne n’approche de son Temps Estimatif (ni de son Temps Estimatif Contrôle).</p>
+          <ul v-else class="alertes">
+            <li v-for="l in donnees.moi.alertes.lignes" :key="`${l.feuille_id}-${l.numero}-${l.type}`">
+              <RouterLink :to="`/google-sheet/feuilles/${l.feuille_id}`" class="alerte-ligne" :class="l.alerte">
+                <span class="pastille-alerte" />
+                <span class="texte-alerte"><span class="gras">{{ l.description }}<span v-if="l.type === 'controle'" class="etiquette-controle">Contrôle</span></span>
+                  <span class="texte-xs texte-doux">{{ l.affaire }} · {{ l.feuille }}, ligne {{ l.numero }}</span></span>
+                <span class="nowrap gras">{{ (l.type === 'controle' ? l.temps_controle ?? 0 : l.temps_prod).toLocaleString('fr-FR') }} h</span>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
 
-        <div class="colonne">
-          <!-- Mon planning -->
-          <section v-if="donnees.moi" class="carte bloc">
-            <header class="tete"><h2><i class="bi bi-calendar-week" aria-hidden="true" /> Mon planning</h2>
-              <RouterLink to="/planning-projet" class="voir">Planning <i class="bi bi-arrow-right" aria-hidden="true" /></RouterLink></header>
-            <ul class="planning">
-              <li v-for="(j, i) in donnees.moi.planning.filter((x) => x.ouvrable || x.projets.length)" :key="j.date" :class="{ aujourd: i === 0 }">
-                <span class="jour-planning">{{ i === 0 ? 'Aujourd’hui' : nomJour(j.date) }}</span>
-                <span v-if="j.projets.length" class="projets-planning">
-                  <span v-for="p in j.projets" :key="p.projet" class="projet-planifie" :title="`${p.affaire} › ${p.prestation}`">{{ p.projet }}</span>
-                </span>
-                <span v-else class="texte-xs texte-leger">Rien de planifié</span>
-              </li>
-            </ul>
-          </section>
+        <section v-if="donnees.equipe" class="carte carte-accueil bloc">
+          <header class="tete"><h2>Mon équipe : pointages incomplets</h2>
+            <span class="texte-xs texte-doux">du {{ dateCourte(donnees.equipe.periode.debut) }} au {{ dateCourte(donnees.equipe.periode.fin) }}</span></header>
+          <div class="resume-equipe"><span class="pastille-chiffre" :class="donnees.equipe.nb_manques ? 'ko' : 'ok'">{{ donnees.equipe.nb_manques }}</span>
+            personne(s) incomplète(s) sur {{ donnees.equipe.nb_equipe }}</div>
+          <p v-if="!donnees.equipe.manques.length" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Tout le monde a pointé.</p>
+          <ul v-else class="manques">
+            <li v-for="m in manquesAffiches" :key="m.employe.id" :title="m.detail.join('\n')">
+              <UiEmploye :employe="m.employe" />
+              <span class="barre-manque"><span :style="{ width: `${(m.manque_minutes / plusGrosManque) * 100}%` }" /></span>
+              <span class="manque">−{{ formatHeures(m.manque_minutes) }}</span>
+            </li>
+          </ul>
+          <div class="pied-bloc">
+            <button v-if="(donnees.equipe.manques.length ?? 0) > 8" type="button" class="lien" @click="toutVoirEquipe = !toutVoirEquipe">
+              {{ toutVoirEquipe ? 'Voir moins' : `Voir les ${donnees.equipe.manques.length}` }}</button>
+            <RouterLink to="/pointages/verification" class="voir">Vérification <i class="bi bi-arrow-right" aria-hidden="true" /></RouterLink>
+          </div>
+        </section>
 
-          <!-- Mes lignes à surveiller -->
-          <section v-if="donnees.moi" class="carte bloc">
-            <header class="tete"><h2><i class="bi bi-hourglass-split" aria-hidden="true" /> Mes lignes à surveiller</h2>
-              <span class="pastille-chiffre" :class="donnees.moi.alertes.rouges ? 'ko' : donnees.moi.alertes.nombre ? 'att' : 'ok'">{{ donnees.moi.alertes.nombre }}</span></header>
-            <p v-if="!donnees.moi.alertes.nombre" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Aucune ligne n’approche de son Temps Estimatif (ni de son Temps Estimatif Contrôle).</p>
-            <ul v-else class="alertes">
-              <li v-for="l in donnees.moi.alertes.lignes" :key="`${l.feuille_id}-${l.numero}-${l.type}`">
-                <RouterLink :to="`/google-sheet/feuilles/${l.feuille_id}`" class="alerte-ligne" :class="l.alerte">
-                  <span class="pastille-alerte" />
-                  <span class="texte-alerte"><span class="gras">{{ l.description }}<span v-if="l.type === 'controle'" class="etiquette-controle">Contrôle</span></span>
-                    <span class="texte-xs texte-doux">{{ l.affaire }} · {{ l.feuille }}, ligne {{ l.numero }}</span></span>
-                  <span class="nowrap gras" :title="l.type === 'controle' ? `Temps de contrôle sur ${l.estimatif_controle?.toLocaleString('fr-FR')} h estimées` : 'Temps de prod'">
-                    {{ (l.type === 'controle' ? l.temps_controle ?? 0 : l.temps_prod).toLocaleString('fr-FR') }} h</span>
-                </RouterLink>
-              </li>
-            </ul>
-          </section>
+        <section v-if="donnees.responsable" class="carte carte-accueil bloc">
+          <header class="tete"><h2>Mes affaires</h2><span class="texte-xs texte-doux">{{ donnees.responsable.nb_affaires }} affaire(s) en cours</span></header>
+          <p class="sous-titre"><span class="pastille-chiffre" :class="donnees.responsable.alertes.rouges ? 'ko' : 'info'">{{ donnees.responsable.alertes.nombre }}</span>
+            ligne(s) à surveiller, dont {{ donnees.responsable.alertes.rouges }} dépassée(s)</p>
+          <p class="sous-titre">Avancement des feuilles</p>
+          <ul class="feuilles">
+            <li v-for="f in donnees.responsable.feuilles" :key="f.id">
+              <RouterLink :to="`/google-sheet/feuilles/${f.id}`" class="gras">{{ f.nom }}</RouterLink>
+              <span class="texte-xs texte-doux">{{ f.nb_lignes }} ligne(s)</span>
+              <UiProgression :valeur="f.avancement" />
+            </li>
+          </ul>
+        </section>
 
-          <!-- Contrôles de cohérence (superadmin, ou droit « Voir » par un rôle) -->
-          <section v-if="donnees.administrateur" class="carte bloc">
-            <header class="tete"><h2><i class="bi bi-clipboard2-check" aria-hidden="true" /> Contrôles de cohérence</h2>
-              <RouterLink to="/parametres/controles" class="voir">Tout voir <i class="bi bi-arrow-right" aria-hidden="true" /></RouterLink></header>
-            <p v-if="!donnees.administrateur.total_controles" class="ok"><i class="bi bi-check-circle-fill" aria-hidden="true" /> Aucun problème détecté.</p>
-            <ul v-else class="controles">
-              <li v-for="c in donnees.administrateur.controles" :key="c.code">
-                <RouterLink :to="`/parametres/controles#${c.code}`" class="controle">
-                  <span class="pastille-chiffre" :class="GRAVITES[c.gravite]">{{ c.nombre }}</span>{{ c.titre }}
-                </RouterLink>
-              </li>
-            </ul>
-          </section>
-          <section v-if="donnees.administrateur && auth.estAdministrateur" class="carte bloc">
-            <header class="tete"><h2><i class="bi bi-activity" aria-hidden="true" /> Activité récente des feuilles</h2></header>
-            <p v-if="!donnees.administrateur.activite.length" class="texte-doux texte-petit">Aucune activité.</p>
-            <ul v-else class="activite">
-              <li v-for="(a, i) in donnees.administrateur.activite" :key="i">
-                <span class="point-activite" aria-hidden="true" />
-                <div><span class="gras">{{ a.auteur }}</span> · {{ a.libelle }}
-                  <span v-if="a.nouvelle_valeur" class="texte-doux">« {{ a.nouvelle_valeur }} »</span>
-                  <div class="texte-xs texte-leger"><RouterLink :to="`/google-sheet/feuilles/${a.feuille_id}`">{{ a.feuille }}{{ a.ligne ? `, ligne ${a.ligne}` : '' }}</RouterLink>
-                    · {{ formatRelatif(a.date) }}</div></div>
-              </li>
-            </ul>
-          </section>
-        </div>
+        <section v-if="donnees.administrateur && auth.estAdministrateur" class="carte carte-accueil bloc">
+          <header class="tete"><h2>Activité récente des feuilles</h2></header>
+          <p v-if="!donnees.administrateur.activite.length" class="texte-doux texte-petit">Aucune activité.</p>
+          <ul v-else class="activite">
+            <li v-for="(a, i) in donnees.administrateur.activite" :key="i">
+              <span class="point-activite" aria-hidden="true" />
+              <div><span class="gras">{{ a.auteur }}</span> · {{ a.libelle }}
+                <span v-if="a.nouvelle_valeur" class="texte-doux">« {{ a.nouvelle_valeur }} »</span>
+                <div class="texte-xs texte-leger"><RouterLink :to="`/google-sheet/feuilles/${a.feuille_id}`">{{ a.feuille }}{{ a.ligne ? `, ligne ${a.ligne}` : '' }}</RouterLink>
+                  · {{ formatRelatif(a.date) }}</div></div>
+            </li>
+          </ul>
+        </section>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
+/* --- Accueil d'après le croquis --- */
+.accueil { display: flex; flex-direction: column; gap: var(--e4); }
+.date-semaine { margin: 0; text-align: center; font-size: 1.15rem; font-weight: 700; color: var(--marine); }
+.carte-accueil { border: 1px solid var(--marine); border-radius: 16px; padding: var(--e4) var(--e5, 28px); }
+.rangee { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: var(--e4); }
+.journee { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e5, 28px); }
+.cercle-jour { position: relative; width: 132px; height: 132px; flex: none; }
+.cercle-jour svg { display: block; width: 100%; height: 100%; }
+.fond-jauge { fill: none; stroke: var(--surface-douce); stroke-width: 11; }
+.arc-jauge { fill: none; stroke: var(--rouge); stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray 0.6s ease; }
+.valeur-jauge { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--marine); }
+.valeur-jauge strong { font-size: 1.7rem; line-height: 1.1; }
+.valeur-jauge span { font-size: var(--taille-xs); color: var(--texte-doux); }
+.texte-journee { flex: 1 1 220px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: var(--marine); }
+.texte-journee h1 { margin: 0 0 4px; font-size: 1.9rem; font-weight: 500; color: var(--marine); }
+.texte-journee p { margin: 0; font-size: var(--taille-s); }
+.non-pointe { color: var(--texte-doux); }
+.texte-journee .pointer { margin-top: 6px; }
+.citation { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--e3); text-align: center; }
+.citation blockquote { margin: 0; max-width: 46ch; font-size: 1.15rem; font-style: italic; line-height: 1.5; color: var(--marine); }
+.citation figcaption { font-size: var(--taille-s); color: var(--texte-doux); }
+.titre-centre { margin: 0 0 var(--e3); text-align: center; font-size: 1.1rem; color: var(--marine); }
+.erreurs-semaine { display: flex; flex-wrap: wrap; gap: var(--e2); margin-bottom: var(--e4); }
+.erreur-semaine { padding: 4px 14px; border-radius: 6px; background: var(--danger-pale, #f9dedc); color: #8f1d16; font-size: var(--taille-xs); text-decoration: none; }
+.erreur-semaine:hover { text-decoration: underline; }
+.jours { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--e3); }
+.jour { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 8px 4px; border-radius: 12px;
+  background: #f3f5f9; color: var(--marine); text-align: center; }
+.nom-jour { font-size: var(--taille-xs); }
+.heures-jour { font-size: 1.35rem; font-weight: 600; }
+.detail-jour { font-size: 0.68rem; }
+.jour.complet { background: #e6f2ea; color: #1d5b36; }
+.jour.erreur { background: #f9d4d2; color: #8f1d16; }
+.jour.manque { background: #fdf0da; color: #7a4a00; }
+.jour.weekend { background: #f3f5f9; color: var(--texte-doux); }
+.chiffres { display: flex; flex-wrap: wrap; justify-content: space-around; gap: var(--e3); margin-top: var(--e4); }
+.chiffre { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 150px; padding: 8px 20px; border-radius: 12px; background: #f3f5f9;
+  color: var(--marine); text-decoration: none; font-size: var(--taille-xs); }
+.chiffre strong { font-size: 1.4rem; }
+.chiffre.ok { background: #e6f2ea; color: #1d5b36; }
+.chiffre.ko { background: #f9d4d2; color: #8f1d16; }
+.chiffre.att { background: #fdf0da; color: #7a4a00; }
+.blocs { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--e4); align-items: start; }
+.blocs .tete { display: flex; justify-content: center; align-items: baseline; gap: var(--e3); position: relative; margin-bottom: var(--e3); }
+.blocs .tete h2 { margin: 0; font-size: 1.1rem; color: var(--marine); text-align: center; }
+.blocs .tete > :not(h2) { position: absolute; right: 0; }
+@media (max-width: 760px) {
+  .jours { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rangee, .blocs { grid-template-columns: 1fr; }
+  .blocs .tete { justify-content: space-between; }
+  .blocs .tete > :not(h2) { position: static; }
+}
+
 .etiquette-controle { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--marine-pale); color: var(--marine); font-size: 0.65rem; font-weight: 700; vertical-align: middle; }
 .page-large { max-width: 1440px; }
 /* Bandeau */

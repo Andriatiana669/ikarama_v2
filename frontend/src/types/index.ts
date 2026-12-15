@@ -439,6 +439,9 @@ export interface ParametresRendement {
   note_max: string
   note_critere_min: string
   note_critere_max: string
+  /** Rendement total = Quantité ÷ (Temps de prod + temps cochés) × heures par jour */
+  total_avec_controle?: boolean
+  total_avec_reprise?: boolean
   tranches_reprise: TrancheReprise[]
   modifie_le: string
 }
@@ -600,6 +603,8 @@ export interface Colonne {
   cleExport?: string | false
   /** Export Excel : écrire la colonne en nombres (et non en texte) */
   nombre?: boolean
+  /** Reste visible à gauche pendant le défilement horizontal (colonnes figées en tête de tableau) */
+  figee?: boolean
   /** Colonne masquée tant que l'utilisateur ne l'affiche pas (bouton « Colonnes ») */
   masqueeParDefaut?: boolean
 }

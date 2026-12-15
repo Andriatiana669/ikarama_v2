@@ -232,8 +232,12 @@ class FeuillesTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         feuille = self.creer().data
         ligne = self.avec_temps(feuille['id'], prod=4, controle=1, reprise=1)
         self.assertEqual(ligne['rendement_prod'], '200.00')       # 100 / 4 × 8
-        self.assertEqual(ligne['rendement_total'], '133.33')      # 100 / 6 × 8
-        self.assertEqual(ligne['note_rendement'], '2.78')         # 2,5 × 133,33 / 120
+        self.assertEqual(ligne['rendement_total'], '160.00')      # 100 / (4 + 1 de reprise) × 8 : contrôle non compté
+        self.assertEqual(ligne['note_rendement'], '3.33')         # 2,5 × 160 / 120
+        from rendements.models import ParametresRendement
+        ParametresRendement.objects.update(total_avec_controle=True)   # contrôle coché : 100 / 6 × 8
+        ligne = self.avec_temps(feuille['id'], prod=4, controle=1, reprise=1)
+        self.assertEqual((ligne['rendement_total'], ligne['note_rendement']), ('133.33', '2.78'))
         ligne = self.avec_temps(feuille['id'], prod=1)
         self.assertEqual(ligne['note_rendement'], '5.00')         # plafonnée à 5
 

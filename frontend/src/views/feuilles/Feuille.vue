@@ -193,8 +193,8 @@ const nombreOuVide = (v: string) => (v === '' ? null : v.replace(',', '.'))
 // Colonnes (dans l'ordre demandé) ; « cleExport » = donnée envoyée à Excel
 // ------------------------------------------------------------------
 const colonnes = computed<Colonne[]>(() => [
-  { cle: 'numero', libelle: 'ID', triable: true, largeur: '52px' },
-  { cle: 'employe', libelle: 'Employé', cleExport: 'employe_details.identifiant' },
+  { cle: 'numero', libelle: 'ID', triable: true, largeur: '52px', figee: true },
+  { cle: 'employe', libelle: 'Employé', cleExport: 'employe_details.identifiant', figee: true },   // figées : ID et Employé
   // Permanent / Renfort de l'Employé sur l'affaire, à la date de début (décochée par défaut)
   { cle: 'type_membre', libelle: 'Type de membre', masqueeParDefaut: true },
   { cle: 'marche.num_affaire', libelle: 'Num affaire' },

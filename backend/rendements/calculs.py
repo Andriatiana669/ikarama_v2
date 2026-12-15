@@ -26,7 +26,12 @@ def rendement_total(quantite, temps_prod, temps_controle, temps_reprise, paramet
     quantite, temps_prod = _d(quantite), _d(temps_prod)
     if quantite is None or temps_prod is None:
         return None
-    total = temps_prod + (_d(temps_controle) or 0) + (_d(temps_reprise) or 0)
+    # Temps de prod toujours ; contrôle et reprise selon Paramètres > Rendement & Note
+    total = temps_prod
+    if getattr(parametres, 'total_avec_controle', True):
+        total += _d(temps_controle) or 0
+    if getattr(parametres, 'total_avec_reprise', True):
+        total += _d(temps_reprise) or 0
     if not total:
         return None
     return arrondi(quantite / total * parametres.heures_par_jour)

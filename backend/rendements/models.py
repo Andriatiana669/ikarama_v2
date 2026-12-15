@@ -33,6 +33,9 @@ class ParametresRendement(models.Model):
     note_objectif = models.DecimalField("note quand l'objectif est atteint", max_digits=4, decimal_places=2,
                                         default=Decimal('2.5'))
     note_max = models.DecimalField('note maximale', max_digits=4, decimal_places=2, default=Decimal('5'))
+    # Rendement total = Quantité ÷ (Temps de prod + temps cochés) × heures par jour (le Temps de prod compte toujours)
+    total_avec_controle = models.BooleanField('Rendement total : compter le Temps de contrôle', default=False)
+    total_avec_reprise = models.BooleanField('Rendement total : compter le Temps de reprise', default=True)
     note_critere_min = models.DecimalField('note minimale d’un critère', max_digits=4, decimal_places=2, default=Decimal('1'))
     note_critere_max = models.DecimalField('note maximale d’un critère', max_digits=4, decimal_places=2, default=Decimal('5'))
     tranches_reprise = models.JSONField(

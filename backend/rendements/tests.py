@@ -85,3 +85,18 @@ class EcartsEvolutionTests(TestCase):
         q2b, m2b = somme(a2b)
         courbes = [courbes[0], ({'nom': 'Prod + contrôle'}, {jour: q2b}, {jour: m2b}, a2b)]
         self.assertFalse(expliquer_ecarts(courbes, [jour], D(8), 'u')['dates'][0]['inversion'])
+
+
+class RendementTotalTests(TestCase):
+    def test_temps_comptes(self):
+        """Par défaut : Quantité ÷ (prod + reprise) × 8 ; le contrôle se coche dans Paramètres > Rendement & Note."""
+        from decimal import Decimal
+
+        from rendements.calculs import rendement_total
+        from rendements.models import ParametresRendement
+        p = ParametresRendement.actuels()
+        self.assertEqual(rendement_total(1000, 6, 2, 2, p), Decimal('1000'))          # 1000 ÷ (6 + 2) × 8
+        p.total_avec_controle = True
+        self.assertEqual(rendement_total(1000, 6, 2, 2, p), Decimal('800'))           # 1000 ÷ 10 × 8
+        p.total_avec_controle, p.total_avec_reprise = False, False
+        self.assertEqual(rendement_total(1200, 6, 2, 2, p), Decimal('1600'))          # 1200 ÷ 6 × 8

@@ -51,7 +51,7 @@ const resultat = computed(() => {
   const h = Number(p.heures_par_jour)
   const { quantite, objectif, prod, controle, reprise } = exemple.value
   const rProd = prod ? (quantite / prod) * h : null
-  const total = prod + (controle || 0) + (reprise || 0)
+  const total = prod + (p.total_avec_controle ? controle || 0 : 0) + (p.total_avec_reprise !== false ? reprise || 0 : 0)
   const rTotal = total ? (quantite / total) * h : null
   const nRend = rTotal !== null && objectif ? Math.min(Number(p.note_max), (Number(p.note_objectif) * rTotal) / objectif) : null
   const pct = prod ? ((reprise || 0) / prod) * 100 : null
@@ -103,7 +103,14 @@ const premiere = (cle: string) => {
           <header class="carte-entete"><h2>Rendements</h2></header>
           <div class="carte-corps pile">
             <p class="formule">Rendement prod = Quantité ÷ Temps de prod × <strong>{{ formatNombre(parametres.heures_par_jour) }}</strong></p>
-            <p class="formule">Rendement total = Quantité ÷ (Temps de prod + Temps de contrôle + Temps de reprise) × <strong>{{ formatNombre(parametres.heures_par_jour) }}</strong></p>
+            <p class="formule">Rendement total = Quantité ÷ (Temps de prod{{ parametres.total_avec_controle ? ' + Temps de contrôle' : '' }}{{ parametres.total_avec_reprise !== false ? ' + Temps de reprise' : '' }}) × <strong>{{ formatNombre(parametres.heures_par_jour) }}</strong></p>
+            <fieldset class="temps-total">
+              <legend class="champ-libelle">Temps comptés dans le Rendement total</legend>
+              <label class="case"><input type="checkbox" checked disabled /> Temps de prod (toujours)</label>
+              <label class="case"><input v-model="parametres.total_avec_controle" type="checkbox" /> Temps de contrôle</label>
+              <label class="case"><input v-model="parametres.total_avec_reprise" type="checkbox" /> Temps de reprise</label>
+              <p class="texte-xs texte-doux">La Note de rendement se calcule à partir du Rendement total : elle change aussi.</p>
+            </fieldset>
             <UiChamp v-slot="{ id }" libelle="Heures par jour" aide="Les temps sont en heures : le rendement est ramené à une journée." :erreur="premiere('heures_par_jour')">
               <input :id="id" v-model="parametres.heures_par_jour" class="saisie court" inputmode="decimal" />
             </UiChamp>
@@ -192,6 +199,8 @@ const premiere = (cle: string) => {
 </template>
 
 <style scoped>
+.temps-total { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 var(--e3); padding: var(--e3); border: 1px solid var(--bordure); border-radius: var(--rayon); }
+.temps-total p { flex-basis: 100%; margin: 0; }
 .disposition { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--e4); align-items: start; }
 .formule { padding: var(--e2) var(--e3); border-radius: var(--rayon); background: var(--surface-douce); font-size: var(--taille-s); }
 .court { width: 110px; }

@@ -93,6 +93,7 @@ export const NAVIGATION: EntreeMenu[] = [
       { libelle: 'Graphiques', icone: 'bar-chart-line', route: '/parametres/graphiques', administrateur: true },
       { libelle: 'Temps Estimatif', icone: 'hourglass-split', route: '/parametres/temps-estimatif', administrateur: true },
       { libelle: 'Livrable', icone: 'box-seam', route: '/parametres/livrable', module: 'parametres_livrable' },
+      { libelle: 'Citations', icone: 'quote', route: '/parametres/citations', module: 'parametres_citations' },
       { libelle: 'Exports automatiques', icone: 'cloud-arrow-down', route: '/parametres/exports-automatiques', module: 'parametres_exports' },
       { libelle: 'Messages de livraison', icone: 'stars', route: '/parametres/messages-livraison', module: 'parametres_messages' },
       { libelle: 'Configurations Responsables', icone: 'collection', route: '/parametres/configurations-responsables', administrateur: true },

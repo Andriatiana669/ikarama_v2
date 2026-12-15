@@ -14,7 +14,7 @@ class ParametresRendementSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ParametresRendement
-        fields = ['heures_par_jour', 'note_objectif', 'note_max', 'note_critere_min', 'note_critere_max',
+        fields = ['heures_par_jour', 'note_objectif', 'note_max', 'note_critere_min', 'note_critere_max', 'total_avec_controle', 'total_avec_reprise',
                   'tranches_reprise', 'modifie_le']
 
     def to_internal_value(self, donnees):
