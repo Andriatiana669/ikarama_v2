@@ -84,6 +84,8 @@ const premiere = (cle: string) => {
   const e = erreurs.value[cle]
   return Array.isArray(e) ? (typeof e[0] === 'string' ? e[0] : 'Valeur invalide.') : e
 }
+const coefficientDifficulte = (n: number) =>
+  (1 + (3 - n) * Number(parametres.value?.difficulte_ecart ?? 0.4)).toLocaleString('fr-FR', { maximumFractionDigits: 2 })
 </script>
 
 <template>
@@ -110,6 +112,17 @@ const premiere = (cle: string) => {
               <label class="case"><input v-model="parametres.total_avec_controle" type="checkbox" /> Temps de contrôle</label>
               <label class="case"><input v-model="parametres.total_avec_reprise" type="checkbox" /> Temps de reprise</label>
               <p class="texte-xs texte-doux">La Note de rendement se calcule à partir du Rendement total : elle change aussi.</p>
+            </fieldset>
+            <fieldset class="temps-total difficulte">
+              <legend class="champ-libelle">Difficulté des descriptions (prestations « Ajuster selon la difficulté »)</legend>
+              <label class="ecart">Écart entre deux niveaux
+                <input v-model="parametres.difficulte_ecart" class="saisie" type="number" min="0" max="0.49" step="0.05" aria-label="Écart entre deux niveaux" /></label>
+              <table class="coefficients">
+                <thead><tr><th v-for="n in 5" :key="n" scope="col">{{ n }}</th></tr></thead>
+                <tbody><tr><td v-for="n in 5" :key="n">× {{ coefficientDifficulte(n) }}</td></tr></tbody>
+              </table>
+              <p class="texte-xs texte-doux">1 : très difficile … 3 : normale (× 1) … 5 : très facile. Rendement total = Quantité × coefficient ÷ temps × heures
+                par jour ; le Rendement prod reste brut. Changer l’écart ne modifie pas les difficultés déjà fixées (chaque description garde son coefficient).</p>
             </fieldset>
             <UiChamp v-slot="{ id }" libelle="Heures par jour" aide="Les temps sont en heures : le rendement est ramené à une journée." :erreur="premiere('heures_par_jour')">
               <input :id="id" v-model="parametres.heures_par_jour" class="saisie court" inputmode="decimal" />
@@ -199,6 +212,11 @@ const premiere = (cle: string) => {
 </template>
 
 <style scoped>
+.difficulte .ecart { display: inline-flex; align-items: center; gap: 8px; font-size: var(--taille-s); }
+.difficulte .ecart .saisie { width: 90px; }
+.coefficients { border-collapse: collapse; font-size: var(--taille-s); }
+.coefficients th, .coefficients td { padding: 4px 12px; border: 1px solid var(--bordure); text-align: center; }
+.coefficients th { background: var(--surface-douce); }
 .temps-total { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 var(--e3); padding: var(--e3); border: 1px solid var(--bordure); border-radius: var(--rayon); }
 .temps-total p { flex-basis: 100%; margin: 0; }
 .disposition { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--e4); align-items: start; }

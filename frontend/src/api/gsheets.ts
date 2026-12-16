@@ -33,6 +33,8 @@ export type SaisieLigne = Partial<
     | 'commentaires_controle' | 'commentaires_reprise' | 'nb_reprises'>
 > & {
   notes_saisies?: Record<string, string | null>
+  /** Difficulté de la description (prestation « Ajuster selon la difficulté ») : 1 … 5 */
+  difficulte?: number
   /** Valeurs vues avant la modification (détection des conflits) : { avancement: 40, note_12: '3.5' } */
   attendu?: Record<string, unknown>
 }

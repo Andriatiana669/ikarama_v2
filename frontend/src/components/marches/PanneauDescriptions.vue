@@ -62,12 +62,20 @@ const colonnes = computed<Colonne[]>(() => [
   { cle: 'nom', libelle: 'Description', triable: true },
   ...(props.affaire?.report_dt ? [{ cle: 'quantite_lineaire', libelle: 'Quantité linéaire (ML)', alignement: 'droite' as const }] : []),
   { cle: 'quantite', libelle: `Quantité${unite.value ? ` (${unite.value})` : ''}`, triable: true, alignement: 'droite' },
+  ...(props.prestation?.ajuster_difficulte ? [{ cle: 'difficulte', libelle: 'Difficulté', triable: true }] : []),
   { cle: 'temps', libelle: 'Temps' },
   { cle: 'statut', libelle: 'Statut' },
 ])
 
+const NIVEAUX_DIFFICULTE = ['Très difficile', 'Difficile', 'Normale', 'Facile', 'Très facile']
 const champs = computed<ChampFormulaire[]>(() => [
   { cle: 'nom', libelle: 'Description', type: 'texte', requis: true, pleineLargeur: true },
+  // Prestation « Ajuster selon la difficulté » : 1 (très difficile) … 5 (très facile), 3 par défaut
+  ...(props.prestation?.ajuster_difficulte ? [{
+    cle: 'difficulte', libelle: 'Difficulté', type: 'select' as const, defaut: 3,
+    options: NIVEAUX_DIFFICULTE.map((l, i) => ({ valeur: i + 1, libelle: `${i + 1} : ${l}` })),
+    aide: 'Le Rendement total compte la quantité × le coefficient de cette difficulté (Paramètres > Rendement & Note).',
+  }] : []),
   ...(props.affaire?.report_dt
     ? [{
         cle: 'quantite_lineaire', libelle: 'Quantité linéaire (ML)', type: 'nombre' as const,
@@ -125,6 +133,13 @@ async function basculerBlocage(element: { id: number; nom: string; bloque?: bool
       </UiBouton>
     </template>
     <template #cellule-quantite_lineaire="{ ligne }">{{ ligne.quantite_lineaire === null ? '—' : formatNombre(ligne.quantite_lineaire) }}</template>
+    <template #cellule-difficulte="{ ligne }">
+      <span v-if="(ligne as { difficulte?: number | null }).difficulte" class="niveau-difficulte"
+        :title="`Coefficient mémorisé : × ${Number((ligne as { coefficient_difficulte?: string }).coefficient_difficulte ?? 1).toLocaleString('fr-FR')}`">
+        {{ (ligne as { difficulte?: number }).difficulte }} · {{ NIVEAUX_DIFFICULTE[((ligne as { difficulte?: number }).difficulte ?? 3) - 1] }}
+        <span class="texte-xs texte-doux">(× {{ Number((ligne as { coefficient_difficulte?: string }).coefficient_difficulte ?? 1).toLocaleString('fr-FR') }})</span></span>
+      <span v-else class="texte-leger">—</span>
+    </template>
     <template #cellule-nom="{ ligne }"><span class="gras">{{ ligne.nom }}</span>
       <span v-if="(ligne as { bloque?: boolean }).bloque" class="etiquette-bloque"
         title="Bloqué à la main : plus de pointage ni de saisie dans ses lignes de feuille, sauf pour la personne qui a bloqué">

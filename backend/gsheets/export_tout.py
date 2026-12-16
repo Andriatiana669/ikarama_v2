@@ -9,7 +9,9 @@ from .models import LigneFeuille
 COLONNES = [
     ('numero', 'ID', False), ('employe_details.identifiant', 'Employé', False), ('type_membre', 'Type de membre', False),
     ('marche.num_affaire', 'Num affaire', False), ('marche.nom_affaire', 'Nom affaire', False), ('marche.prestation', 'Prestation', False),
-    ('marche.projet', 'Projet / Commune', False), ('marche.description', 'Description', False), ('marche.unite', 'Unité', False),
+    ('marche.projet', 'Projet / Commune', False), ('marche.description', 'Description', False),
+    ('difficulte_details.difficulte', 'Difficulté', True), ('difficulte_details.coefficient', 'Coefficient de difficulté', True),
+    ('marche.unite', 'Unité', False),
     ('marche.quantite', 'Quantité', True), ('temps_estimatif', 'Temps Estimatif', True), ('temps_prod', 'Temps de prod', True),
     ('date_debut', 'Date de début', False), ('statut_details.nom', 'Statut', False), ('avancement', 'Avancement', True),
     ('commentaires', 'Commentaires', False), ('marche.rendement_objectif', 'Rendement objectif / j', True),

@@ -219,6 +219,8 @@ const colonnes = computed<Colonne[]>(() => [
   { cle: 'marche.prestation', libelle: 'Prestation' },
   { cle: 'marche.projet', libelle: 'Projet / Commune' },
   { cle: 'description', libelle: 'Description', cleExport: 'marche.description' },
+  // Prestation « Ajuster selon la difficulté » : 1 très difficile … 5 très facile (pondère la quantité du Rendement total)
+  { cle: 'difficulte', libelle: 'Difficulté', cleExport: 'difficulte_details.difficulte', nombre: true },
   { cle: 'marche.unite', libelle: 'Unité' },
   { cle: 'quantite', libelle: 'Quantité', cleExport: 'marche.quantite', alignement: 'droite', nombre: true },
   { cle: 'temps_estimatif', libelle: 'Temps Estimatif', alignement: 'droite', nombre: true },
@@ -387,7 +389,19 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
               @edition="editer(ligne, 'statut')($event)" @choisir="(v) => enregistrer(ligne, { statut: v })" />
           </ZoneCellule>
         </template>
-        <template #cellule-avancement="{ ligne }">
+        <template #cellule-difficulte="{ ligne }">
+          <template v-if="(ligneA(ligne) as { difficulte_details?: { active: boolean } }).difficulte_details?.active">
+            <select v-if="ligneA(ligne).peut_modifier && !ligneA(ligne).verrouille_livre" class="saisie saisie-cellule"
+              :value="(ligneA(ligne) as { difficulte_details?: { difficulte: number | null } }).difficulte_details?.difficulte ?? 3"
+              :aria-label="`Difficulté de ${ligne.description_details?.nom ?? 'la ligne'}`"
+              @change="enregistrer(ligne, { difficulte: Number(($event.target as HTMLSelectElement).value) } as SaisieLigne)">
+              <option v-for="n in 5" :key="n" :value="n">{{ n }} · {{ ['Très difficile', 'Difficile', 'Normale', 'Facile', 'Très facile'][n - 1] }}</option>
+            </select>
+            <span v-else>{{ (ligneA(ligne) as { difficulte_details?: { difficulte: number | null } }).difficulte_details?.difficulte ?? '—' }}</span>
+          </template>
+          <span v-else class="texte-leger" title="La prestation n’ajuste pas selon la difficulté">—</span>
+        </template>
+                <template #cellule-avancement="{ ligne }">
           <ZoneCellule :occupant="occupant(ligne, 'avancement')">
             <CelluleSaisie type="pourcentage" libelle="Avancement en %" :valeur="ligneA(ligne).avancement"
               :desactive="!ligne.peut_modifier" @edition="editer(ligne, 'avancement')($event)"

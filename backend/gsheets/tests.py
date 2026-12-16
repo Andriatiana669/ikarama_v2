@@ -785,3 +785,64 @@ class TempsEstimatifControleTests(DonneesFeuilleMixin, AuthentifieMixin, TestCas
         p.controle_pourcentage = 30
         p.save()
         self.assertEqual(LigneSerializer(context={}).get_temps_estimatif_controle(ligne), '3.00')
+
+
+class DifficulteTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_difficulte(self):
+        """Coefficient = 1 + (3 − difficulté) × écart (0,4) ; mémorisé ; Rendement total ajusté, Rendement prod brut."""
+        from decimal import Decimal as D
+
+        from gsheets.models import HistoriqueLigne
+        from marches.models import Description, Prestation
+        from rendements.analyse import globale
+        from rendements.models import ParametresRendement
+        feuille = self.creer().data
+        prestation = Prestation.objects.get(pk=self.projet.prestation_id)
+        # Option activée sur une prestation existante : difficulté 3 (× 1), rien ne change
+        prestation.ajuster_difficulte = True
+        prestation.save()
+        self.d1.refresh_from_db()
+        self.assertEqual((self.d1.difficulte, self.d1.coefficient_difficulte), (3, D('1')))
+        ligne = LigneFeuille.objects.get(description=self.d1)
+        LigneFeuille.objects.filter(pk=ligne.pk).update(temps_prod=4, temps_controle=None, temps_reprise=1)
+        brut = self.lignes(feuille['id'])[0]
+        # Difficulté 1 depuis la ligne : × 1,8 sur le Rendement total ; Rendement prod brut ; historique de la ligne
+        reponse = self.client.patch(f'/api/gsheets/lignes/{ligne.id}/', {'difficulte': 1}, format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        ajuste = self.lignes(feuille['id'])[0]
+        self.assertEqual(ajuste['difficulte_details']['coefficient'], '1.80')
+        self.assertEqual(ajuste['rendement_prod'], brut['rendement_prod'])
+        self.assertAlmostEqual(float(ajuste['rendement_total']), float(brut['rendement_total']) * 1.8, places=1)
+        self.assertTrue(HistoriqueLigne.objects.filter(ligne=ligne, champ='difficulte', nouvelle_valeur='1').exists())
+        # Nouvel écart : les difficultés déjà fixées gardent leur coefficient ; les nouvelles prennent le nouveau
+        ParametresRendement.objects.update(difficulte_ecart=D('0.3'))
+        self.d1.refresh_from_db()
+        self.assertEqual(self.d1.coefficient_difficulte, D('1.80'))
+        d2 = Description.objects.get(pk=self.d2.pk)
+        d2.difficulte = 2
+        d2.save()
+        self.assertEqual(d2.coefficient_difficulte, D('1.30'))
+        nouvelle = Description.objects.create(projet=self.projet, nom='Nouvelle', quantite=5)
+        self.assertEqual((nouvelle.difficulte, nouvelle.coefficient_difficulte), (3, D('1')))   # 3 par défaut
+        # Graphiques du Rendement : le rendement de l'employé de la ligne est ajusté (quantités affichées brutes)
+        from datetime import date
+
+        from django.contrib.auth import get_user_model
+        admin = get_user_model().objects.create(username='admin_diff', is_staff=True, is_superuser=True)
+        LigneFeuille.objects.filter(pk=ligne.pk).update(employe=self.membre, date_debut=date(2026, 11, 2))
+        LigneFeuille.objects.filter(description=d2).update(employe=None)
+        from datetime import time
+
+        from marches.models import Tache
+        from pointages.models import PartPointage, Pointage
+        pointage = Pointage.objects.create(employe=self.membre, date=date(2026, 11, 2), heure_debut=time(8), heure_fin=time(12),
+                                           tache=Tache.objects.create(nom='Saisie', type='PRODUCTION'), minutes_normales=240)
+        PartPointage.objects.create(pointage=pointage, description=self.d1, minutes_normales=240, part=1)
+        rendement_de = lambda: next(e['rendement'] for e in globale(admin, {'descriptions': str(self.d1.id)})['employes'])
+        avec_difficulte_1 = rendement_de()
+        Description.objects.filter(pk=self.d1.pk).update(coefficient_difficulte=1)
+        self.assertAlmostEqual(avec_difficulte_1, rendement_de() * 1.8, delta=0.05)
+        # Prestation sans l'option : difficulté refusée depuis la ligne
+        prestation.ajuster_difficulte = False
+        prestation.save()
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{ligne.id}/', {'difficulte': 2}, format='json').status_code, 400)

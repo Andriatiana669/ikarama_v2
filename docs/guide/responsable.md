@@ -141,6 +141,18 @@ Dans le formulaire d'une prestation, le **Type de prestation** décide du Rendem
 
 Ce Rendement Objectif sert partout : Temps Estimatif, feuilles, Rendement, Notes, Durée estimatif.
 
+## Ajuster selon la difficulté
+
+Option d'une prestation (cumulable avec Normale ou À intervalle) : **« Ajuster selon la difficulté »**. Chaque
+description a alors une **difficulté** de 1 (très difficile) à 5 (très facile), **3 par défaut**, réglable dans le
+Marché (formulaire de la description) ou directement dans la feuille (colonne « Difficulté »).
+
+Coefficient = 1 + (3 − difficulté) × écart (Paramètres > Rendement & Note, 0,4 par défaut) : 1 → × 1,8 ; 2 → × 1,4 ;
+3 → × 1 ; 4 → × 0,6 ; 5 → × 0,2. Le **Rendement total** compte la quantité × ce coefficient (le **Rendement prod**
+reste brut), ainsi que la Note de rendement et les graphiques du Rendement (les quantités affichées restent brutes).
+Chaque description **garde le coefficient en vigueur au moment où sa difficulté est fixée** : changer l'écart plus tard
+ne modifie pas les difficultés déjà fixées.
+
 ## Bloquer un projet / une commune ou une description
 
 Le cadenas (autorisation « Marchés > Blocage ») **bloque** ou **débloque**, sans motif :

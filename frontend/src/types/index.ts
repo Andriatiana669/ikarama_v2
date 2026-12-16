@@ -154,6 +154,8 @@ export interface Prestation {
   rendements: Rendement[]
   /** Rendement Objectif : NORMALE (valeurs choisies par projet) ou INTERVALLE (calculé d'après la quantité du projet) */
   type_rendement?: 'NORMALE' | 'INTERVALLE'
+  /** Option : quantité pondérée par la difficulté des descriptions dans le Rendement total */
+  ajuster_difficulte?: boolean
   quantite_min?: string | null
   rendement_min?: string | null
   quantite_max?: string | null
@@ -448,6 +450,8 @@ export interface ParametresRendement {
   /** Rendement total = Quantité ÷ (Temps de prod + temps cochés) × heures par jour */
   total_avec_controle?: boolean
   total_avec_reprise?: boolean
+  /** Difficulté : coefficient = 1 + (3 − difficulté) × écart */
+  difficulte_ecart?: string
   tranches_reprise: TrancheReprise[]
   modifie_le: string
 }

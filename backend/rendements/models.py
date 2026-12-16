@@ -36,6 +36,13 @@ class ParametresRendement(models.Model):
     # Rendement total = Quantité ÷ (Temps de prod + temps cochés) × heures par jour (le Temps de prod compte toujours)
     total_avec_controle = models.BooleanField('Rendement total : compter le Temps de contrôle', default=False)
     total_avec_reprise = models.BooleanField('Rendement total : compter le Temps de reprise', default=True)
+    # Difficulté des descriptions (prestations « Ajuster selon la difficulté ») : coefficient = 1 + (3 − difficulté) × écart
+    # (1 : très difficile … 5 : très facile ; 3 = × 1). Écart < 0,5 pour que le niveau 5 reste au-dessus de 0.
+    difficulte_ecart = models.DecimalField('écart de coefficient entre deux difficultés', max_digits=3, decimal_places=2,
+                                           default=Decimal('0.4'))
+
+    def coefficient_difficulte(self, difficulte):
+        return (Decimal(1) + (Decimal(3) - Decimal(difficulte)) * Decimal(self.difficulte_ecart)).quantize(Decimal('0.01'))
     note_critere_min = models.DecimalField('note minimale d’un critère', max_digits=4, decimal_places=2, default=Decimal('1'))
     note_critere_max = models.DecimalField('note maximale d’un critère', max_digits=4, decimal_places=2, default=Decimal('5'))
     tranches_reprise = models.JSONField(

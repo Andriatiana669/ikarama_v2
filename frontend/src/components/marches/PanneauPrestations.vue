@@ -78,6 +78,9 @@ const champs: ChampFormulaire[] = [
     placeholder: '/ jour', aide: 'Une ou plusieurs valeurs : elles seront proposées pour chaque projet.',
     visible: (v) => v.type_rendement !== 'INTERVALLE',
   },
+  { cle: 'ajuster_difficulte', libelle: 'Ajuster selon la difficulté des descriptions (1 : très difficile … 5 : très facile ; 3 par défaut)',
+    type: 'case', pleineLargeur: true,
+    aide: 'Le Rendement total de chaque ligne compte sa quantité × le coefficient de sa difficulté (Paramètres > Rendement & Note) ; le Rendement prod reste brut.' },
   { cle: 'quantite_min', libelle: 'Quantité min', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
   { cle: 'rendement_min', libelle: 'Rendement Objectif min (/ j)', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
   { cle: 'quantite_max', libelle: 'Quantité max', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
@@ -161,6 +164,8 @@ const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => {
       <span v-else class="valeurs">
         <span v-for="r in ligne.rendements" :key="r.id" class="badge">{{ formatNombre(r.valeur) }}</span>
       </span>
+      <span v-if="ligne.ajuster_difficulte" class="badge badge-difficulte" title="Rendement total ajusté selon la difficulté des descriptions">
+        <i class="bi bi-speedometer2" aria-hidden="true" /> Difficulté</span>
     </template>
     <template #cellule-statut="{ ligne }"><StatutSuivi :statut="ligne.statut" /></template>
     <template #cellule-temps_tache="{ ligne }">
@@ -195,6 +200,7 @@ const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => {
 </template>
 
 <style scoped>
+.badge-difficulte { margin-left: 4px; background: var(--marine-pale); color: var(--marine); }
 .intervalle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; font-weight: 600; color: var(--marine); }
 .coche { width: 16px; height: 16px; accent-color: var(--marine); cursor: pointer; }
 .valeurs { display: inline-flex; flex-wrap: wrap; gap: 4px; }

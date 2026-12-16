@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 # backend/rendements/serializers.py
 from rest_framework import serializers
 
@@ -10,11 +12,16 @@ class TrancheSerializer(serializers.Serializer):
 
 
 class ParametresRendementSerializer(serializers.ModelSerializer):
+    def validate_difficulte_ecart(self, valeur):
+        if not 0 <= valeur < Decimal('0.5'):
+            raise serializers.ValidationError('Écart entre 0 et 0,49 (au-delà, la difficulté 5 ne compterait plus rien).')
+        return valeur
+
     tranches_reprise = TrancheSerializer(many=True)
 
     class Meta:
         model = ParametresRendement
-        fields = ['heures_par_jour', 'note_objectif', 'note_max', 'note_critere_min', 'note_critere_max', 'total_avec_controle', 'total_avec_reprise',
+        fields = ['heures_par_jour', 'note_objectif', 'note_max', 'note_critere_min', 'note_critere_max', 'total_avec_controle', 'total_avec_reprise', 'difficulte_ecart',
                   'tranches_reprise', 'modifie_le']
 
     def to_internal_value(self, donnees):

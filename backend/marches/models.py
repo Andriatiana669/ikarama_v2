@@ -14,6 +14,7 @@ Marché : configuration des données qui serviront plus tard au Pointage et aux 
 """
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import Q
 
@@ -55,6 +56,10 @@ class Prestation(Ordonnable, Horodatage):
     rendement_min = models.DecimalField('Rendement Objectif min', max_digits=12, decimal_places=2, null=True, blank=True)
     quantite_max = models.DecimalField('Quantité max', max_digits=14, decimal_places=2, null=True, blank=True)
     rendement_max = models.DecimalField('Rendement Objectif max', max_digits=12, decimal_places=2, null=True, blank=True)
+    # Option « Ajuster selon la difficulté » (combinable avec Normale ou À intervalle) : chaque description a une
+    # difficulté de 1 (très difficile) à 5 (très facile), 3 par défaut ; sa quantité est pondérée par le coefficient
+    # correspondant dans le Rendement total, la Note de rendement et les graphiques du Rendement (pas le Rendement prod)
+    ajuster_difficulte = models.BooleanField('ajuster selon la difficulté', default=False)
 
     @property
     def a_intervalle(self):
@@ -347,6 +352,11 @@ class Description(Ordonnable, Horodatage):
 
     # Report DT : quantité linéaire (ML), saisie ; la Quantité en est calculée
     quantite_lineaire = models.DecimalField('quantité linéaire (ML)', max_digits=14, decimal_places=2, null=True, blank=True)
+    # Difficulté (prestation « Ajuster selon la difficulté ») : 1 très difficile … 5 très facile ; le coefficient en vigueur
+    # au moment où elle est fixée est MÉMORISÉ (changer l'écart plus tard ne touche pas les difficultés déjà fixées)
+    difficulte = models.PositiveSmallIntegerField('difficulté', null=True, blank=True,
+                                                  validators=[MinValueValidator(1), MaxValueValidator(5)])
+    coefficient_difficulte = models.DecimalField('coefficient de difficulté', max_digits=4, decimal_places=2, null=True, blank=True)
     # Bloquée à la main (Marché ou feuille) : plus de pointage ni de saisie dans sa ligne de feuille, sauf pour la
     # personne qui a bloqué (bloque_par)
     bloque = models.BooleanField('bloquée', default=False)
@@ -368,10 +378,26 @@ class Description(Ordonnable, Horodatage):
     def __str__(self):
         return f"{self.projet} – {self.nom}"
 
+    @property
+    def coefficient_effectif(self):
+        """Coefficient appliqué à la quantité dans le Rendement total (1 si la prestation n'ajuste pas selon la difficulté)."""
+        from decimal import Decimal
+        if self.projet_id and self.projet.prestation.ajuster_difficulte and self.coefficient_difficulte is not None:
+            return Decimal(self.coefficient_difficulte)
+        return Decimal(1)
+
     def save(self, *args, **kwargs):
         if self._state.adding and not self.numero:
             dernier = Description.objects.filter(projet_id=self.projet_id).aggregate(m=models.Max('numero'))['m']
             self.numero = (dernier or 0) + 1
+        # Difficulté : 3 par défaut si la prestation ajuste selon la difficulté ; coefficient figé quand elle change
+        if self.projet_id and self.difficulte is None and Projet.objects.filter(pk=self.projet_id, prestation__ajuster_difficulte=True).exists():
+            self.difficulte = 3
+        if self.difficulte is not None:
+            avant = None if self._state.adding else Description.objects.filter(pk=self.pk).values_list('difficulte', flat=True).first()
+            if self.coefficient_difficulte is None or avant != self.difficulte:
+                from rendements.models import ParametresRendement
+                self.coefficient_difficulte = ParametresRendement.actuels().coefficient_difficulte(self.difficulte)
         if self._state.adding and self.projet_id and not self.bloque:
             etat = Projet.objects.filter(pk=self.projet_id).values('bloque', 'bloque_par_id').first()   # état réel du projet
             if etat and etat['bloque']:

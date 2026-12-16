@@ -30,6 +30,9 @@ def description_supprimee(sender, instance, **kwargs):
 @receiver(post_save, sender=Prestation)
 def prestation_enregistree(sender, instance, created, **kwargs):
     """Type ou intervalle du Rendement Objectif changé : les lignes de ses projets recopient le nouvel objectif."""
+    if instance.ajuster_difficulte:
+        # Option activée : les descriptions sans difficulté prennent 3 (× 1, aucun changement de résultat)
+        Description.objects.filter(projet__prestation=instance, difficulte__isnull=True).update(difficulte=3, coefficient_difficulte=1)
     if not created:
         from .services import rafraichir_instantanes
         rafraichir_instantanes(prestation=instance)

@@ -49,6 +49,18 @@ def affaires_visibles(user):
     return affaires.filter(Q(responsables=moi) | Q(membres=moi)).distinct() if moi else affaires.none()
 
 
+def coefficients_difficulte(description_ids):
+    """{description: coefficient} — prestations « Ajuster selon la difficulté » : le coefficient mémorisé ; sinon 1."""
+    ids = list(description_ids)
+    resultat = dict.fromkeys(ids, Decimal(1))
+    from marches.models import Description
+    for pk, coef, actif in (Description.objects.filter(pk__in=ids, projet__prestation__ajuster_difficulte=True)
+                            .values_list('pk', 'coefficient_difficulte', 'projet__prestation__ajuster_difficulte')):
+        if actif and coef is not None:
+            resultat[pk] = Decimal(coef)
+    return resultat
+
+
 def rendement(quantite, minutes, heures_par_jour):
     if not quantite or not minutes:
         return None
@@ -347,6 +359,7 @@ def analyser(user, parametres):
         parts = parts.filter(pointage__date__lte=parametres['fin'])
     parts = list(parts)
     descriptions = list(Description.objects.filter(projet_id__in=projet_de).order_by('projet__ordre', 'ordre', 'id'))
+    coef_difficulte = coefficients_difficulte((d.id for d in descriptions))   # prestations « Ajuster selon la difficulté »
 
     # --- Barres : regroupement selon le niveau -------------------------------------
     def cle(description):
@@ -366,6 +379,7 @@ def analyser(user, parametres):
                                       'quantite': Decimal(0), 'minutes': 0, 'objectif_pondere': Decimal(0)})
         quantite = d.quantite or Decimal(0)
         barre['quantite'] += quantite
+        barre['quantite_ajustee'] = barre.get('quantite_ajustee', Decimal(0)) + quantite * coef_difficulte[d.id]   # difficulté
         barre['objectif_pondere'] += quantite * (projet_de[d.projet_id].rendement_objectif or 0)
         barre.setdefault('objectifs', []).append(projet_de[d.projet_id].rendement_objectif or 0)
     for part in parts:
@@ -377,7 +391,7 @@ def analyser(user, parametres):
         lignes_barres.append({
             'cle': b['cle'], 'nom': b['nom'], 'unite': b['unite'],
             'quantite': float(b['quantite']), 'heures': round(b['minutes'] / 60, 2),
-            'rendement': rendement(b['quantite'], b['minutes'], h), 'objectif': round(float(objectif), 2),
+            'rendement': rendement(b.get('quantite_ajustee', b['quantite']), b['minutes'], h), 'objectif': round(float(objectif), 2),
         })
 
     # --- Global (équipes) : seulement avec une unité commune --------------------------
@@ -387,7 +401,8 @@ def analyser(user, parametres):
                        if quantite_totale else None)
     equipes = {
         'quantite': float(quantite_totale), 'heures': round(minutes_totales / 60, 2),
-        'rendement': rendement(quantite_totale, minutes_totales, h) if unite else None,
+        'rendement': rendement(sum((b.get('quantite_ajustee', b['quantite']) for b in barres.values()), Decimal(0)),
+                               minutes_totales, h) if unite else None,
         'objectif': round(float(objectif_global), 2) if (unite and objectif_global is not None) else None,
     }
 
@@ -395,6 +410,8 @@ def analyser(user, parametres):
     employe_de = dict(LigneFeuille.objects.filter(description_id__in=[d.id for d in descriptions], employe__isnull=False)
                       .values_list('description_id', 'employe_id'))
     quantite_description = {d.id: d.quantite or Decimal(0) for d in descriptions}
+    # Rendements : quantité pondérée par la difficulté (l'affichage des quantités reste brut)
+    quantite_ajustee = {d.id: (d.quantite or Decimal(0)) * coef_difficulte[d.id] for d in descriptions}
     personnes = {}
     minutes_personne = defaultdict(int)
     minutes_personne_description = defaultdict(int)
@@ -412,15 +429,17 @@ def analyser(user, parametres):
         minutes_periode_description[(employe.id, part.description_id, periode)] += minutes
 
     quantite_personne = defaultdict(Decimal)
+    quantite_personne_ajustee = defaultdict(Decimal)
     for description_id, employe_id in employe_de.items():
         quantite_personne[employe_id] += quantite_description.get(description_id, Decimal(0))
+        quantite_personne_ajustee[employe_id] += quantite_ajustee.get(description_id, Decimal(0))
     quantite_periode = defaultdict(Decimal)
     for (employe_id, description_id, periode), minutes in minutes_periode_description.items():
         if employe_de.get(description_id) != employe_id:
             continue
         total = minutes_personne_description[(employe_id, description_id)]
         if total:
-            quantite_periode[(employe_id, periode)] += quantite_description[description_id] * minutes / total
+            quantite_periode[(employe_id, periode)] += quantite_ajustee[description_id] * minutes / total
 
     periodes = sorted({p for _, p in minutes_periode})
     lignes_personnes = []
@@ -430,7 +449,7 @@ def analyser(user, parametres):
             'code_barre': employe.code_barre,
             'quantite': float(quantite_personne[employe.id]), 'heures': round(minutes_personne[employe.id] / 60, 2),
             # Sans unité commune, pas de rendement (on n'additionne pas des fiches et des pages)
-            'rendement': rendement(quantite_personne[employe.id], minutes_personne[employe.id], h) if unite else None,
+            'rendement': rendement(quantite_personne_ajustee[employe.id], minutes_personne[employe.id], h) if unite else None,
             'evolution': [rendement(quantite_periode[(employe.id, p)], minutes_periode[(employe.id, p)], h) or 0
                           for p in periodes] if unite else [],
         })
@@ -536,6 +555,7 @@ def globale(user, parametres):
     projet_de = {p.id: p for p in projets}
     lignes, mois_disponibles = lignes_selection(projet_de, parametres)
     descriptions = {l.description_id: l.description for l in lignes}
+    coef_difficulte = coefficients_difficulte(descriptions)   # prestations « Ajuster selon la difficulté »
     employe_de = {l.description_id: l.employe for l in lignes if l.employe_id}
     unites = sorted({projet_de[d.projet_id].prestation.unite for d in descriptions.values()})
     unite = unites[0] if len(unites) == 1 else None
@@ -573,7 +593,7 @@ def globale(user, parametres):
         fiche['descriptions'].append({
             'id': d.id, 'nom': d.nom, 'prestation_id': projet.prestation_id, 'unite': projet.prestation.unite,
             'quantite': float(d.quantite or 0), 'heures': round(temps / 60, 2),
-            'rendement': rendement(d.quantite, temps, h), 'objectif': float(projet.rendement_objectif or 0),
+            'rendement': rendement((d.quantite or 0) * coef_difficulte[d.id], temps, h), 'objectif': float(projet.rendement_objectif or 0),
         })
 
     lignes_employes = []
@@ -651,7 +671,8 @@ def evolution(user, parametres):
     # Mêmes descriptions que Globale : on les retrouve par les lignes de feuille filtrées
     projets = projets_selectionnes(user, base)
     lignes, _ = lignes_selection([p.id for p in projets], parametres)
-    quantite = {l.description_id: l.description.quantite or Decimal(0) for l in lignes}
+    coef_lignes = coefficients_difficulte(l.description_id for l in lignes)
+    quantite = {l.description_id: (l.description.quantite or Decimal(0)) * coef_lignes[l.description_id] for l in lignes}   # difficulté
     date_debut = {l.description_id: l.date_debut for l in lignes if l.date_debut}   # la date de chaque description
 
     parts = temps_pointes(parametres, pk__in=list(quantite))
@@ -814,6 +835,7 @@ def evaluation(user, parametres):
     filtre_employes = set(ids(parametres.get('employes')))
     employe_de = {l.description_id: l.employe for l in lignes if not filtre_employes or l.employe_id in filtre_employes}
     descriptions = {l.description_id: l.description for l in lignes}
+    coef_difficulte = coefficients_difficulte(descriptions)   # prestations « Ajuster selon la difficulté »
 
     parts = dates(filtrer_taches(temps_pointes(parametres, pk__in=list(employe_de)), ids(parametres.get('taches'))))
     minutes_mois = defaultdict(int)       # (description, mois) -> minutes de l'Employé de la ligne
@@ -830,7 +852,7 @@ def evaluation(user, parametres):
     for (description_id, mois), m in minutes_mois.items():
         d = descriptions[description_id]
         projet = projets[d.projet_id]
-        valeur = rendement(d.quantite, minutes_total[description_id], h)
+        valeur = rendement((d.quantite or 0) * coef_difficulte[d.id], minutes_total[description_id], h)
         if valeur is not None:
             par_mois[mois][employe_de[description_id]].append((valeur, projet.prestation_id, float(projet.rendement_objectif or 0)))
 
@@ -950,12 +972,13 @@ def analyse_employes(user, parametres):
                 case['minutes_aide'] += m
 
         descriptions = {d.id: d for d in Description.objects.filter(pk__in={d for c in cases.values() for d in c['descriptions']})}
+        coef_difficulte = coefficients_difficulte(descriptions)   # prestations « Ajuster selon la difficulté »
         calcul = {}
         for (cle, mois), case in cases.items():
             mesures = []
             for description_id in case['descriptions']:
                 d = descriptions[description_id]
-                valeur = rendement(d.quantite, total_description[description_id], h)
+                valeur = rendement((d.quantite or 0) * coef_difficulte[d.id], total_description[description_id], h)
                 if valeur is not None:
                     mesures.append((valeur, float(projet_de[d.projet_id].rendement_objectif or 0)))
             r = sum(v for v, _ in mesures) / len(mesures) if mesures else None
@@ -1028,7 +1051,7 @@ def analyse_employes(user, parametres):
             mesures = []
             for description_id in a['descriptions']:
                 d = descriptions[description_id]
-                valeur = rendement(d.quantite, total_description[description_id], h)
+                valeur = rendement((d.quantite or 0) * coef_difficulte[d.id], total_description[description_id], h)
                 if valeur is not None:
                     mesures.append((valeur, float(projet_de[d.projet_id].rendement_objectif or 0)))
             r = sum(v for v, _ in mesures) / len(mesures) if mesures else None

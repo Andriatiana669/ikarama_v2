@@ -19,10 +19,10 @@ from .models import Affaire, Description, HistoriqueMarche, Prestation, Projet, 
 SUIVIS = {
     Affaire: (HistoriqueMarche.AFFAIRE, ['num_affaire', 'nom', 'agence', 'pointage_seul', 'report_dt', 'actif']),
     Prestation: (HistoriqueMarche.PRESTATION, ['nom', 'unite', 'type_paiement', 'tableau_sharepoint', 'type_rendement', 'quantite_min',
-                                               'rendement_min', 'quantite_max', 'rendement_max']),
+                                               'rendement_min', 'quantite_max', 'rendement_max', 'ajuster_difficulte']),
     Projet: (HistoriqueMarche.PROJET, ['nom', 'prestation', 'rendement', 'date_livraison_initiale', 'date_livraison', 'surface_m2',
                                        'livrable_debloque', 'bloque']),
-    Description: (HistoriqueMarche.DESCRIPTION, ['nom', 'quantite', 'quantite_lineaire', 'bloque']),
+    Description: (HistoriqueMarche.DESCRIPTION, ['nom', 'quantite', 'quantite_lineaire', 'difficulte', 'coefficient_difficulte', 'bloque']),
 }
 LIBELLES_SPECIAUX = {'actif': 'En cours (non archivée)', 'rendement': 'Rendement objectif', 'livrable_debloque': 'Débloqué (Livrable)'}
 REGROUPEMENT = timedelta(seconds=10)

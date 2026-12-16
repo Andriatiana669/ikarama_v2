@@ -45,7 +45,7 @@ class PrestationSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer)
     class Meta:
         model = Prestation
         fields = ['id', 'nom', 'unite', 'tableau_sharepoint', 'rendements', 'valeurs_rendement', 'temps', 'temps_tache', 'statut', 'cochee', 'nb_projets',
-                  'type_rendement', 'quantite_min', 'rendement_min', 'quantite_max', 'rendement_max',
+                  'type_rendement', 'quantite_min', 'rendement_min', 'quantite_max', 'rendement_max', 'ajuster_difficulte',
                   'cree_par_details', 'cree_le']
 
     def get_temps(self, obj):
@@ -328,8 +328,8 @@ class DescriptionSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer
     class Meta:
         model = Description
         fields = ['id', 'numero', 'projet', 'nom', 'quantite', 'quantite_lineaire', 'report_dt', 'unite', 'temps', 'statut',
-                  'bloque', 'bloque_par_nom', 'cree_par_details', 'cree_le']
-        read_only_fields = ['numero', 'bloque']
+                  'bloque', 'bloque_par_nom', 'difficulte', 'coefficient_difficulte', 'cree_par_details', 'cree_le']
+        read_only_fields = ['numero', 'bloque', 'coefficient_difficulte']
 
     def get_statut(self, obj):
         return self.get_statut_suivi(obj)
