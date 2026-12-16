@@ -39,6 +39,7 @@ function initialiser() {
     const initiale = props.valeursInitiales?.[champ.cle]
     valeurs[champ.cle] =
       initiale ??
+      champ.defaut ??
       (champ.type === 'case' ? false
         : champ.type === 'couleur' ? '#E8EEF6'
         : champ.type === 'employes' || champ.type === 'nombres' ? []

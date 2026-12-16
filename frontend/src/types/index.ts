@@ -152,6 +152,12 @@ export interface Prestation {
   nom: string
   unite: string
   rendements: Rendement[]
+  /** Rendement Objectif : NORMALE (valeurs choisies par projet) ou INTERVALLE (calculé d'après la quantité du projet) */
+  type_rendement?: 'NORMALE' | 'INTERVALLE'
+  quantite_min?: string | null
+  rendement_min?: string | null
+  quantite_max?: string | null
+  rendement_max?: string | null
   /** Heures cumulées dans l'affaire choisie (?affaire=) */
   temps: string | null
   /** Temps de la tâche choisie dans la page (?tache=) */
@@ -630,5 +636,7 @@ export interface ChampFormulaire {
   rechercherEmploye?: (texte: string) => Promise<EmployeResume[]>
   /** Affiché seulement si la fonction renvoie vrai (selon les autres valeurs du formulaire) */
   visible?: (valeurs: Record<string, any>) => boolean
+  /** Valeur de départ d'un nouveau formulaire (sans valeur initiale) */
+  defaut?: unknown
   pleineLargeur?: boolean
 }

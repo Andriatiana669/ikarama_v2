@@ -45,6 +45,7 @@ class PrestationSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer)
     class Meta:
         model = Prestation
         fields = ['id', 'nom', 'unite', 'tableau_sharepoint', 'rendements', 'valeurs_rendement', 'temps', 'temps_tache', 'statut', 'cochee', 'nb_projets',
+                  'type_rendement', 'quantite_min', 'rendement_min', 'quantite_max', 'rendement_max',
                   'cree_par_details', 'cree_le']
 
     def get_temps(self, obj):
@@ -72,6 +73,16 @@ class PrestationSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer)
         return nombres
 
     def validate(self, donnees):
+        valeur = lambda champ: donnees.get(champ, getattr(self.instance, champ, None))
+        if valeur('type_rendement') == 'INTERVALLE':
+            # À intervalle : Q min -> R min, Q max -> R max (le Rendement Objectif des projets en est calculé)
+            manquants = [c for c in ('quantite_min', 'rendement_min', 'quantite_max', 'rendement_max') if valeur(c) is None]
+            if manquants:
+                raise serializers.ValidationError({manquants[0]: 'Prestation « À intervalle » : renseignez Quantité min et max, '
+                                                                 'Rendement Objectif min et max.'})
+            if valeur('quantite_max') <= valeur('quantite_min'):
+                raise serializers.ValidationError({'quantite_max': 'La Quantité max doit être supérieure à la Quantité min.'})
+            return donnees
         if self.instance is None and 'valeurs_rendement' not in donnees:
             raise serializers.ValidationError({'valeurs_rendement': 'Indiquez au moins un rendement objectif par jour.'})
         return donnees
@@ -91,7 +102,7 @@ class PrestationSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer)
 
     @transaction.atomic
     def create(self, donnees):
-        valeurs = donnees.pop('valeurs_rendement')
+        valeurs = donnees.pop('valeurs_rendement', [])   # À intervalle : aucune valeur à choisir
         prestation = super().create(donnees)
         self._enregistrer_rendements(prestation, valeurs)
         return prestation
@@ -250,7 +261,9 @@ def _auteur(serializer):
 
 class ProjetSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
     niveau_suivi = 'projet'
-    rendement_valeur = serializers.DecimalField(source='rendement.valeur', max_digits=12, decimal_places=2, read_only=True)
+    # Rendement Objectif du projet : choisi (Normale) ou calculé d'après la quantité (À intervalle)
+    rendement_valeur = serializers.DecimalField(source='rendement_objectif', max_digits=12, decimal_places=2, read_only=True)
+    hors_intervalle = serializers.BooleanField(read_only=True)
     unite = serializers.CharField(source='prestation.unite', read_only=True)
     prestation_nom = serializers.CharField(source='prestation.nom', read_only=True)
     nb_descriptions = serializers.IntegerField(read_only=True, required=False)
@@ -268,7 +281,7 @@ class ProjetSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
         model = Projet
         fields = ['id', 'numero', 'affaire', 'prestation', 'prestation_nom', 'nom', 'quantite', 'unite',
                   'rendement', 'rendement_valeur', 'date_livraison_initiale', 'date_livraison', 'temps', 'temps_tache', 'statut', 'nb_descriptions',
-                  'report_dt', 'surface_m2', 'lineaire_total', 'bloque', 'bloque_par_nom', 'cree_par_details', 'cree_le']
+                  'report_dt', 'surface_m2', 'lineaire_total', 'bloque', 'bloque_par_nom', 'hors_intervalle', 'cree_par_details', 'cree_le']
         # La quantité est la somme des quantités des descriptions : jamais saisie directement ;
         # « bloque » se change par l'action bloquer (autorisation « Marchés > Blocage »)
         read_only_fields = ['numero', 'quantite', 'bloque']

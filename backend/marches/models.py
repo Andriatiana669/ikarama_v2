@@ -45,11 +45,45 @@ class Prestation(Ordonnable, Horodatage):
     # Tableau Livraison : le tableau Livraison SharePoint où vont les projets livrés de cette prestation
     TABLEAUX_SHAREPOINT = [('CARTO', 'CARTO'), ('DG', 'DG'), ('GC', 'GC'), ('RH', 'RH')]
     tableau_sharepoint = models.CharField('Livraison SharePoint', max_length=5, choices=TABLEAUX_SHAREPOINT, blank=True, default='')
+    # Rendement Objectif : « Normale » (une valeur choisie par projet parmi les rendements de la prestation) ou
+    # « À intervalle » (calculé d'après la Quantité du projet : droite passant par (Q min, R min) et (Q max, R max),
+    # prolongée au-delà de Q max, ce qui est signalé dans les Contrôles de cohérence)
+    NORMALE, INTERVALLE = 'NORMALE', 'INTERVALLE'
+    TYPES_RENDEMENT = [(NORMALE, 'Normale'), (INTERVALLE, 'À intervalle')]
+    type_rendement = models.CharField('type de prestation', max_length=10, choices=TYPES_RENDEMENT, default=NORMALE)
+    quantite_min = models.DecimalField('Quantité min', max_digits=14, decimal_places=2, null=True, blank=True)
+    rendement_min = models.DecimalField('Rendement Objectif min', max_digits=12, decimal_places=2, null=True, blank=True)
+    quantite_max = models.DecimalField('Quantité max', max_digits=14, decimal_places=2, null=True, blank=True)
+    rendement_max = models.DecimalField('Rendement Objectif max', max_digits=12, decimal_places=2, null=True, blank=True)
+
+    @property
+    def a_intervalle(self):
+        return self.type_rendement == self.INTERVALLE
+
+    def rendement_pour(self, quantite):
+        """À intervalle : R min + (Q − Q min) × (R max − R min) ÷ (Q max − Q min), arrondi au centième (None sans quantité)."""
+        from decimal import ROUND_HALF_UP, Decimal
+        if quantite is None or None in (self.quantite_min, self.rendement_min, self.quantite_max, self.rendement_max):
+            return None
+        if self.quantite_max == self.quantite_min:
+            return Decimal(self.rendement_max)
+        pente = (Decimal(self.rendement_max) - Decimal(self.rendement_min)) / (Decimal(self.quantite_max) - Decimal(self.quantite_min))
+        return (Decimal(self.rendement_min) + (Decimal(quantite) - Decimal(self.quantite_min)) * pente).quantize(
+            Decimal('0.01'), rounding=ROUND_HALF_UP)   # arrondi classique : 660,685 -> 660,69
 
     class Meta:
         ordering = ['ordre', 'id']
         verbose_name = 'Prestation'
         verbose_name_plural = 'Prestations'
+
+    def clean(self):
+        if self.a_intervalle:
+            valeurs = (self.quantite_min, self.rendement_min, self.quantite_max, self.rendement_max)
+            if None in valeurs:
+                raise ValidationError({'quantite_max': 'Prestation « À intervalle » : renseignez Quantité min et max, '
+                                                      'Rendement Objectif min et max.'})
+            if self.quantite_max <= self.quantite_min:
+                raise ValidationError({'quantite_max': 'La Quantité max doit être supérieure à la Quantité min.'})
 
     def __str__(self):
         return self.nom
@@ -233,7 +267,8 @@ class Projet(Ordonnable, Horodatage):
     nom = models.CharField('nom du projet / de la commune', max_length=200)
     # Somme des quantités de ses descriptions : calculée automatiquement (voir recalculer_quantite)
     quantite = models.DecimalField('quantité', max_digits=14, decimal_places=2, null=True, blank=True, editable=False)
-    rendement = models.ForeignKey(RendementObjectif, on_delete=models.PROTECT, related_name='projets',
+    # Prestation « Normale » : rendement choisi ; « À intervalle » : vide, calculé d'après la quantité (rendement_objectif)
+    rendement = models.ForeignKey(RendementObjectif, on_delete=models.PROTECT, related_name='projets', null=True, blank=True,
                                   verbose_name='rendement objectif par jour')
     # Date prévue au départ (sert partout : Planning, Durée estimatif, feuilles, Livrable…) ; peut rester vide
     date_livraison_initiale = models.DateField('date de livraison initiale', null=True, blank=True)
@@ -268,6 +303,8 @@ class Projet(Ordonnable, Horodatage):
             raise ValidationError({'prestation': "Cette prestation n'est pas cochée pour cette affaire."})
         if self.rendement_id and self.prestation_id and self.rendement.prestation_id != self.prestation_id:
             raise ValidationError({'rendement': "Ce rendement objectif n'appartient pas à la prestation."})
+        if self.prestation_id and not self.prestation.a_intervalle and not self.rendement_id:
+            raise ValidationError({'rendement': 'Choisissez le rendement objectif (prestation « Normale »).'})
 
     def save(self, *args, **kwargs):
         if self._state.adding and not self.numero:
@@ -276,11 +313,29 @@ class Projet(Ordonnable, Horodatage):
         self.full_clean()
         super().save(*args, **kwargs)
 
+    @property
+    def rendement_objectif(self):
+        """Rendement Objectif / jour du projet : la valeur choisie (prestation Normale) ou calculée d'après la Quantité
+        (prestation À intervalle). C'est la seule valeur à utiliser partout (Temps Estimatif, Rendement, Notes…)."""
+        if self.prestation_id and self.prestation.a_intervalle:
+            return self.prestation.rendement_pour(self.quantite)
+        return self.rendement.valeur if self.rendement_id else None
+
+    @property
+    def hors_intervalle(self):
+        """Prestation À intervalle : la Quantité dépasse la Quantité max (calcul prolongé, signalé)."""
+        p = self.prestation if self.prestation_id else None
+        return bool(p and p.a_intervalle and self.quantite is not None and p.quantite_max is not None and self.quantite > p.quantite_max)
+
     def recalculer_quantite(self):
         """Quantité du projet = somme des quantités de ses descriptions (vide si aucune n'est renseignée)."""
         total = self.descriptions.aggregate(t=models.Sum('quantite'))['t']
         Projet.objects.filter(pk=self.pk).update(quantite=total)
         self.quantite = total
+        if self.prestation_id and self.prestation.a_intervalle:
+            # À intervalle : l'objectif dépend de la quantité -> rafraîchir la copie du Marché dans les lignes de feuille
+            from gsheets.services import rafraichir_instantanes
+            rafraichir_instantanes(projets=[self.pk])
 
 
 class Description(Ordonnable, Horodatage):

@@ -128,6 +128,19 @@ sans note compte pour 0). Filtres Affaires, Prestations, Projets / Communes et L
 comme celui des feuilles (filtres par classe de note, colonnes, recherche, pagination, export) ; l'œil détaille le calcul. Par défaut,
 chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendement > Notes »).
 
+## Prestations « Normale » et « À intervalle »
+
+Dans le formulaire d'une prestation, le **Type de prestation** décide du Rendement Objectif de ses projets :
+- **Normale** : une ou plusieurs valeurs, et chaque projet en choisit une (comme avant) ;
+- **À intervalle** : **Quantité min → Rendement Objectif min** et **Quantité max → Rendement Objectif max**. Le
+  Rendement Objectif de chaque projet se **calcule d'après sa quantité** (somme de ses descriptions), sur la droite qui
+  relie les deux points : R = R min + (Q − Q min) × (R max − R min) ÷ (Q max − Q min). Exemple : 0 → 1,37 et
+  1 000 → 1 320 donnent 660,69 pour 500. Il se met à jour tout seul quand la quantité change. Au-delà de la Quantité
+  max, le calcul est prolongé (⚠ dans la liste des projets) et le projet est signalé dans les **Contrôles de
+  cohérence**.
+
+Ce Rendement Objectif sert partout : Temps Estimatif, feuilles, Rendement, Notes, Durée estimatif.
+
 ## Bloquer un projet / une commune ou une description
 
 Le cadenas (autorisation « Marchés > Blocage ») **bloque** ou **débloque**, sans motif :

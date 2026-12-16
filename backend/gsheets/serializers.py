@@ -290,7 +290,7 @@ class LigneSerializer(serializers.ModelSerializer):
         return obj.description.quantite if obj.description else obj.instantane.get('quantite')
 
     def _objectif(self, obj):
-        return obj.description.projet.rendement.valeur if obj.description else obj.instantane.get('rendement_objectif')
+        return obj.description.projet.rendement_objectif if obj.description else obj.instantane.get('rendement_objectif')
 
     def _rendement_total(self, obj):
         return calculs.rendement_total(self._quantite(obj), obj.temps_prod, obj.temps_controle, obj.temps_reprise,
@@ -389,7 +389,7 @@ class LigneSerializer(serializers.ModelSerializer):
             'projet': projet.nom,
             'description': d.nom,
             'quantite': str(d.quantite) if d.quantite is not None else None,
-            'rendement_objectif': str(projet.rendement.valeur),
+            'rendement_objectif': str(projet.rendement_objectif) if projet.rendement_objectif is not None else None,
             'date_livraison': projet.date_livraison_initiale.isoformat() if projet.date_livraison_initiale else None,
         }
 

@@ -8,7 +8,7 @@ from ikarama.temps import aujourdhui
 from datetime import date as Date
 from datetime import timedelta
 
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import F, Count, Exists, OuterRef, Q
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -18,6 +18,15 @@ MAX_ELEMENTS = 50
 
 def _nom_affaire(affaire):
     return f'{affaire.num_affaire} - {affaire.nom}' if affaire.num_affaire else affaire.nom
+
+
+def _nombre(valeur):
+    """1 200 ; 1 583,73 (espaces de milliers, virgule décimale, sans zéros inutiles)."""
+    from decimal import Decimal
+    if valeur is None:
+        return '—'
+    texte = f'{Decimal(valeur):,.2f}'.replace(',', '\u202f').replace('.', ',')
+    return texte[:-3] if texte.endswith(',00') else texte
 
 
 def _lien_marche(projet):
@@ -55,6 +64,18 @@ def controles():
             '(les affaires « Pointage seulement » ne sont pas signalées).', 'attention',
             hors_feuille, lambda d: {'libelle': d.nom, 'detail': f'{_nom_affaire(d.projet.affaire)} › {d.projet.prestation.nom} › {d.projet.nom}',
                                      'lien': _lien_marche(d.projet)})
+
+    # Prestations « À intervalle » : Quantité du projet au-delà de la Quantité max (calcul prolongé)
+    hors_intervalle = (Projet.objects.filter(prestation__type_rendement=Prestation.INTERVALLE, quantite__isnull=False,
+                                             prestation__quantite_max__isnull=False, quantite__gt=F('prestation__quantite_max'))
+                       .select_related('affaire', 'prestation').order_by('affaire__nom', 'nom'))
+    ajouter('hors_intervalle', 'Projets au-delà de la Quantité max (prestation « À intervalle »)',
+            'Leur Rendement Objectif est calculé en prolongeant la droite au-delà de la Quantité max : '
+            'vérifiez la quantité, ou élargissez l’intervalle de la prestation.', 'attention',
+            hors_intervalle, lambda p: {'libelle': f'{p.nom} : {_nombre(p.quantite)} pour {_nombre(p.prestation.quantite_max)} max',
+                                        'detail': f'{_nom_affaire(p.affaire)} › {p.prestation.nom} › Rendement Objectif calculé : '
+                                                  f'{_nombre(p.rendement_objectif)} / j',
+                                        'lien': _lien_marche(p)})
 
     # 2. Lignes avec du temps de production mais sans Employé : leur quantité n'est attribuée à personne
     ajouter('temps_sans_employe', 'Lignes avec du temps mais sans Employé',

@@ -73,7 +73,7 @@ def calculer(user, parametres, action='voir'):
         stats = par_projet.get(p.id)
         if not stats:
             continue
-        objectif = Decimal(p.rendement.valeur) if p.rendement_id and p.rendement.valeur else None
+        objectif = Decimal(p.rendement_objectif) if p.rendement_objectif else None
         temps = (stats['quantite'] / objectif * h) if objectif else None
         reste = (stats['restante'] / objectif * h) if objectif else None
         resultat.append({

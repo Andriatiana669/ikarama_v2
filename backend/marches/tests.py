@@ -818,3 +818,49 @@ class HistoriqueMarcheTests(AuthentifieMixin, TestCase):
         contenu = historique('affaire', affaire['id'], contenu=1)
         self.assertIn(('Description', 'Supprimé(e)'), [(h['type'], h['action']) for h in contenu])
         self.assertIn('Projet / Commune', [h['type'] for h in contenu])
+
+
+class PrestationIntervalleTests(AuthentifieMixin, TestCase):
+    def test_rendement_objectif_calcule(self):
+        """À intervalle : droite passant par (0 ; 1,37) et (1000 ; 1320), prolongée au-delà ; signalée dans les contrôles."""
+        from decimal import Decimal
+
+        from gsheets.models import Feuille, LigneFeuille, PerimetreFeuille
+        from gsheets.services import synchroniser
+        from ikarama.controles import controles
+        from marches.models import Affaire, AffairePrestation, Description, Prestation, Projet
+        self.client.get('/api/auth/moi/')
+        User.objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        # Création par l'API : intervalle obligatoire et cohérent
+        donnees = {'nom': 'Numérisation', 'unite': 'pages', 'type_rendement': 'INTERVALLE', 'quantite_min': '0', 'rendement_min': '1.37'}
+        self.assertEqual(self.client.post('/api/marches/prestations/', donnees, format='json').status_code, 400)
+        reponse = self.client.post('/api/marches/prestations/', {**donnees, 'quantite_max': '1000', 'rendement_max': '1320'}, format='json')
+        self.assertEqual(reponse.status_code, 201, reponse.data)
+        prestation = Prestation.objects.get(pk=reponse.data['id'])
+        self.assertEqual([prestation.rendement_pour(q) for q in (0, 500, 1000, 1500)],
+                         [Decimal('1.37'), Decimal('660.69'), Decimal('1320.00'), Decimal('1979.32')])
+        affaire = Affaire.objects.create(nom='Archives')
+        AffairePrestation.objects.create(affaire=affaire, prestation=prestation)
+        projet = self.client.post('/api/marches/projets/', {'affaire': affaire.id, 'prestation': prestation.id, 'nom': 'Lot 1'}, format='json')
+        self.assertEqual(projet.status_code, 201, projet.data)                 # pas de rendement à choisir
+        projet = Projet.objects.get(pk=projet.data['id'])
+        d = Description.objects.create(projet=projet, nom='Registres', quantite=500)
+        feuille = Feuille.objects.create(nom='Archives', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille, affaire=affaire, prestation=prestation)
+        synchroniser(feuille)
+        projet.refresh_from_db()
+        self.assertEqual(projet.rendement_objectif, Decimal('660.69'))
+        self.assertEqual(LigneFeuille.objects.get(description=d).instantane['rendement_objectif'], '660.69')
+        # La quantité change : l'objectif et la copie dans la feuille suivent ; au-delà du max : contrôle de cohérence
+        d.quantite = 1500
+        d.save()
+        projet.refresh_from_db()
+        self.assertEqual((projet.rendement_objectif, projet.hors_intervalle), (Decimal('1979.32'), True))
+        self.assertEqual(LigneFeuille.objects.get(description=d).instantane['rendement_objectif'], '1979.32')
+        controle = next(c for c in controles() if c['code'] == 'hors_intervalle')
+        self.assertEqual(controle['nombre'], 1)
+        # Prestation Normale : le rendement reste obligatoire
+        normale = Prestation.objects.create(nom='Saisie', unite='fiches')
+        AffairePrestation.objects.create(affaire=affaire, prestation=normale)
+        self.assertEqual(self.client.post('/api/marches/projets/', {'affaire': affaire.id, 'prestation': normale.id, 'nom': 'Lot 2'},
+                                          format='json').status_code, 400)

@@ -366,8 +366,8 @@ def analyser(user, parametres):
                                       'quantite': Decimal(0), 'minutes': 0, 'objectif_pondere': Decimal(0)})
         quantite = d.quantite or Decimal(0)
         barre['quantite'] += quantite
-        barre['objectif_pondere'] += quantite * projet_de[d.projet_id].rendement.valeur
-        barre.setdefault('objectifs', []).append(projet_de[d.projet_id].rendement.valeur)
+        barre['objectif_pondere'] += quantite * (projet_de[d.projet_id].rendement_objectif or 0)
+        barre.setdefault('objectifs', []).append(projet_de[d.projet_id].rendement_objectif or 0)
     for part in parts:
         barres[cle_description[part.description_id]]['minutes'] += part.minutes_normales + part.minutes_hs
 
@@ -573,7 +573,7 @@ def globale(user, parametres):
         fiche['descriptions'].append({
             'id': d.id, 'nom': d.nom, 'prestation_id': projet.prestation_id, 'unite': projet.prestation.unite,
             'quantite': float(d.quantite or 0), 'heures': round(temps / 60, 2),
-            'rendement': rendement(d.quantite, temps, h), 'objectif': float(projet.rendement.valeur),
+            'rendement': rendement(d.quantite, temps, h), 'objectif': float(projet.rendement_objectif or 0),
         })
 
     lignes_employes = []
@@ -595,8 +595,8 @@ def globale(user, parametres):
         p = par_prestation.setdefault(projet.prestation_id, {'id': projet.prestation_id, 'nom': projet.prestation.nom,
                                                              'unite': projet.prestation.unite, 'q': Decimal(0), 'pondere': Decimal(0), 'liste': []})
         p['q'] += d.quantite or 0
-        p['pondere'] += (d.quantite or 0) * projet.rendement.valeur
-        p['liste'].append(projet.rendement.valeur)
+        p['pondere'] += (d.quantite or 0) * (projet.rendement_objectif or 0)
+        p['liste'].append(projet.rendement_objectif or 0)
     objectifs = [{'id': p['id'], 'nom': p['nom'], 'unite': p['unite'],
                   'objectif': round(float(p['pondere'] / p['q'] if p['q'] else sum(p['liste']) / len(p['liste'])), 2)}
                  for p in sorted(par_prestation.values(), key=lambda p: p['nom'])]
@@ -832,7 +832,7 @@ def evaluation(user, parametres):
         projet = projets[d.projet_id]
         valeur = rendement(d.quantite, minutes_total[description_id], h)
         if valeur is not None:
-            par_mois[mois][employe_de[description_id]].append((valeur, projet.prestation_id, float(projet.rendement.valeur)))
+            par_mois[mois][employe_de[description_id]].append((valeur, projet.prestation_id, float(projet.rendement_objectif or 0)))
 
     heures_mois = defaultdict(int)   # heures pointées par mois (source « Pointages » : le graphique est en heures)
     for (_, mois), m in minutes_mois.items():
@@ -957,7 +957,7 @@ def analyse_employes(user, parametres):
                 d = descriptions[description_id]
                 valeur = rendement(d.quantite, total_description[description_id], h)
                 if valeur is not None:
-                    mesures.append((valeur, float(projet_de[d.projet_id].rendement.valeur)))
+                    mesures.append((valeur, float(projet_de[d.projet_id].rendement_objectif or 0)))
             r = sum(v for v, _ in mesures) / len(mesures) if mesures else None
             o = sum(o for _, o in mesures) / len(mesures) if mesures else None
             calcul[(cle, mois)] = {
@@ -1030,7 +1030,7 @@ def analyse_employes(user, parametres):
                 d = descriptions[description_id]
                 valeur = rendement(d.quantite, total_description[description_id], h)
                 if valeur is not None:
-                    mesures.append((valeur, float(projet_de[d.projet_id].rendement.valeur)))
+                    mesures.append((valeur, float(projet_de[d.projet_id].rendement_objectif or 0)))
             r = sum(v for v, _ in mesures) / len(mesures) if mesures else None
             o = sum(o for _, o in mesures) / len(mesures) if mesures else None
             rentabilite = r / o if r is not None and o else None

@@ -114,13 +114,14 @@ const colonnes = computed<Colonne[]>(() => [
 const champs = computed<ChampFormulaire[]>(() => [
   { cle: 'nom', libelle: 'Nom du projet / de la commune', type: 'texte', requis: true, pleineLargeur: true,
     aide: 'La quantité se calcule toute seule : c’est la somme des quantités de ses descriptions.' },
-  {
-    cle: 'rendement', libelle: 'Rendement objectif par jour', type: 'select', requis: true,
+  // Prestation « À intervalle » : pas de choix, le Rendement Objectif se calcule d'après la quantité du projet
+  ...(props.prestation?.type_rendement === 'INTERVALLE' ? [] : [{
+    cle: 'rendement', libelle: 'Rendement objectif par jour', type: 'select' as const, requis: true,
     options: (props.prestation?.rendements ?? []).map((r, i) => ({
       valeur: r.id,
       libelle: `Objectif ${i + 1} : ${formatNombre(r.valeur)} ${unite.value} / j`,
     })),
-  },
+  }]),
   { cle: 'date_livraison_initiale', libelle: 'Date de livraison initiale', type: 'date',
     aide: 'Date prévue au départ (Planning, Durée estimatif, feuilles…). Peut rester vide.' },
   { cle: 'date_livraison', libelle: 'Date de livraison', type: 'date',
@@ -182,7 +183,14 @@ async function basculerBlocage(element: { id: number; nom: string; bloque?: bool
     <template #cellule-quantite="{ ligne }">
       <span title="Somme des quantités des descriptions">{{ formatNombre(ligne.quantite) }}</span>
     </template>
-    <template #cellule-rendement_valeur="{ ligne }">{{ formatNombre(ligne.rendement_valeur) }}</template>
+    <template #cellule-rendement_valeur="{ ligne }">
+      <span :class="{ 'hors-intervalle': (ligne as { hors_intervalle?: boolean }).hors_intervalle }"
+        :title="(ligne as { hors_intervalle?: boolean }).hors_intervalle ? 'Quantité au-delà de la Quantité max : calcul prolongé (Contrôles de cohérence)'
+          : props.prestation?.type_rendement === 'INTERVALLE' ? 'Calculé d’après la quantité du projet' : undefined">
+        <i v-if="(ligne as { hors_intervalle?: boolean }).hors_intervalle" class="bi bi-exclamation-triangle-fill" aria-hidden="true" />
+        {{ ligne.rendement_valeur === null || ligne.rendement_valeur === undefined ? '—' : formatNombre(ligne.rendement_valeur) }}
+      </span>
+    </template>
     <template #cellule-date_livraison_initiale="{ ligne }">{{ ligne.date_livraison_initiale ? formatDate(ligne.date_livraison_initiale) : '—' }}</template>
     <template #cellule-date_livraison="{ ligne }">{{ ligne.date_livraison ? formatDate(ligne.date_livraison) : '—' }}</template>
     <template #cellule-statut="{ ligne }"><StatutSuivi :statut="ligne.statut" /></template>
@@ -237,6 +245,7 @@ async function basculerBlocage(element: { id: number; nom: string; bloque?: bool
 </template>
 
 <style scoped>
+.hors-intervalle { color: #b45309; font-weight: 700; }
 .etiquette-bloque { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 8px; border-radius: 999px;
   background: color-mix(in srgb, var(--rouge) 12%, var(--surface)); color: var(--rouge); font-size: var(--taille-xs); font-weight: 700; }
 .bouton-bloque { color: var(--rouge); }

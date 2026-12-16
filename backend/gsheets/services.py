@@ -98,7 +98,7 @@ def instantane(description):
         'projet': projet.nom,
         'description': description.nom,
         'quantite': str(description.quantite) if description.quantite is not None else None,
-        'rendement_objectif': str(projet.rendement.valeur),
+        'rendement_objectif': str(projet.rendement_objectif) if projet.rendement_objectif is not None else None,
         'date_livraison': projet.date_livraison_initiale.isoformat() if projet.date_livraison_initiale else None,
     }
 
@@ -244,7 +244,7 @@ def alerte_ligne(ligne):
     if ligne.description_id is None:
         return None
     description = ligne.description
-    objectif = description.projet.rendement.valeur if description.projet.rendement_id else None
+    objectif = description.projet.rendement_objectif   # choisi (Normale) ou calculé d'après la quantité (À intervalle)
     if not description.quantite or not objectif:
         return None
     estimatif = Decimal(description.quantite) / Decimal(objectif) * ParametresRendement.actuels().heures_par_jour
@@ -273,3 +273,16 @@ def historiser_quantite(description, ancienne, nouvelle, auteur=None, libelle='Q
                                        ancienne_valeur=nombre_texte(ancienne), nouvelle_valeur=nombre_texte(nouvelle),
                                        auteur=auteur)
         feuille_modifiee(ligne.feuille_id)
+
+
+def rafraichir_instantanes(projets=None, prestation=None):
+    """Recopie les valeurs du Marché dans les lignes (ex. Rendement Objectif « À intervalle » après un changement de quantité)."""
+    lignes = LigneFeuille.objects.filter(description__isnull=False).select_related('description__projet__prestation',
+                                                                                  'description__projet__affaire',
+                                                                                  'description__projet__rendement')
+    if projets is not None:
+        lignes = lignes.filter(description__projet_id__in=projets)
+    if prestation is not None:
+        lignes = lignes.filter(description__projet__prestation=prestation)
+    for ligne in lignes:
+        LigneFeuille.objects.filter(pk=ligne.pk).update(instantane=instantane(ligne.description))

@@ -42,7 +42,7 @@ const edition = useEdition(
     nom: 'prestation',
     feminin: true,
     // Les rendements s'éditent sous forme de liste de nombres
-    preparer: (p) => ({ valeurs_rendement: p.rendements.map((r) => String(Number(r.valeur))) }),
+    preparer: (p) => ({ valeurs_rendement: p.rendements.map((r) => String(Number(r.valeur))), type_rendement: p.type_rendement ?? 'NORMALE' }),
   },
   recharger,
 )
@@ -70,10 +70,19 @@ const champs: ChampFormulaire[] = [
   { cle: 'tableau_sharepoint', libelle: 'Livraison SharePoint', type: 'choix', pleineLargeur: true,
     options: ['CARTO', 'DG', 'GC', 'RH'].map((c) => ({ valeur: c, libelle: `Livraison SharePoint ${c}` })),
     aide: 'Le tableau du Tableau Livraison où vont les projets livrés de cette prestation.' },
+  { cle: 'type_rendement', libelle: 'Type de prestation', type: 'select', requis: true, pleineLargeur: true, defaut: 'NORMALE',
+    options: [{ valeur: 'NORMALE', libelle: 'Normale : un Rendement Objectif choisi pour chaque projet' },
+      { valeur: 'INTERVALLE', libelle: 'À intervalle : Rendement Objectif calculé d’après la quantité du projet' }] },
   {
     cle: 'valeurs_rendement', libelle: 'Rendements objectifs par jour', type: 'nombres', requis: true, pleineLargeur: true,
     placeholder: '/ jour', aide: 'Une ou plusieurs valeurs : elles seront proposées pour chaque projet.',
+    visible: (v) => v.type_rendement !== 'INTERVALLE',
   },
+  { cle: 'quantite_min', libelle: 'Quantité min', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
+  { cle: 'rendement_min', libelle: 'Rendement Objectif min (/ j)', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
+  { cle: 'quantite_max', libelle: 'Quantité max', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
+  { cle: 'rendement_max', libelle: 'Rendement Objectif max (/ j)', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE',
+    aide: 'Entre les deux, le Rendement Objectif suit la droite qui relie les deux points ; au-delà de la Quantité max, le calcul est prolongé et signalé dans les Contrôles de cohérence.' },
 ]
 
 async function cocher(prestation: Prestation, coche: boolean) {
@@ -145,7 +154,11 @@ const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => {
       <span v-if="ligne.nb_projets" class="badge badge-marine projets">{{ ligne.nb_projets }} projet(s)</span>
     </template>
     <template #cellule-rendements="{ ligne }">
-      <span class="valeurs">
+      <span v-if="ligne.type_rendement === 'INTERVALLE'" class="intervalle" title="À intervalle : calculé d’après la quantité du projet">
+        <i class="bi bi-graph-up" aria-hidden="true" /> {{ formatNombre(ligne.rendement_min) }} → {{ formatNombre(ligne.rendement_max) }}
+        <span class="texte-xs texte-doux">(qté {{ formatNombre(ligne.quantite_min) }} → {{ formatNombre(ligne.quantite_max) }})</span>
+      </span>
+      <span v-else class="valeurs">
         <span v-for="r in ligne.rendements" :key="r.id" class="badge">{{ formatNombre(r.valeur) }}</span>
       </span>
     </template>
@@ -182,6 +195,7 @@ const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => {
 </template>
 
 <style scoped>
+.intervalle { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; font-weight: 600; color: var(--marine); }
 .coche { width: 16px; height: 16px; accent-color: var(--marine); cursor: pointer; }
 .valeurs { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .projets { margin-left: var(--e2); }

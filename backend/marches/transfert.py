@@ -27,10 +27,13 @@ def transferer(projet, prestation_b, rendement_b=None, auteur=None):
     if prestation_b.pk == prestation_a.pk:
         raise serializers.ValidationError({'prestation': 'Le projet est déjà dans cette prestation.'})
     verifier_non_verrouille([projet])
-    if rendement_b is None:
-        rendement_b = RendementObjectif.objects.filter(prestation=prestation_b).order_by('valeur').first()
-    if rendement_b is None or rendement_b.prestation_id != prestation_b.pk:
-        raise serializers.ValidationError({'rendement': f'Choisissez un rendement objectif de « {prestation_b.nom} ».'})
+    if prestation_b.a_intervalle:
+        rendement_b = None   # À intervalle : l'objectif se calcule d'après la quantité du projet
+    else:
+        if rendement_b is None:
+            rendement_b = RendementObjectif.objects.filter(prestation=prestation_b).order_by('valeur').first()
+        if rendement_b is None or rendement_b.prestation_id != prestation_b.pk:
+            raise serializers.ValidationError({'rendement': f'Choisissez un rendement objectif de « {prestation_b.nom} ».'})
     affaire = projet.affaire
     AffairePrestation.objects.get_or_create(affaire=affaire, prestation=prestation_b)
 
