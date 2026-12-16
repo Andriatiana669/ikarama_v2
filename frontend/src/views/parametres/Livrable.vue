@@ -21,14 +21,28 @@ const toast = useToast()
 const auth = useAuthStore()
 // Réglage : projets livrés visibles (grisés) ou masqués dans le pointage
 const afficherDansPointage = ref(true)
+const afficherBloques = ref(true)   // éléments bloqués à la main (Marchés > Ajouter un marché)
 const enregistrementReglage = ref(false)
 onMounted(async () => {
   try {
-    afficherDansPointage.value = (await livrablesApi.parametres()).afficher_dans_pointage
+    const r = await livrablesApi.parametres()
+    afficherDansPointage.value = r.afficher_dans_pointage
+    afficherBloques.value = r.afficher_bloques_dans_pointage
   } catch {
     // réglage par défaut
   }
 })
+async function changerAffichageBloques(valeur: boolean) {
+  enregistrementReglage.value = true
+  try {
+    afficherBloques.value = (await livrablesApi.enregistrerParametres({ afficher_bloques_dans_pointage: valeur })).afficher_bloques_dans_pointage
+    toast.succes(valeur ? 'Éléments bloqués visibles (grisés) dans le pointage' : 'Éléments bloqués masqués dans le pointage')
+  } catch (e) {
+    toast.erreur(e)
+  } finally {
+    enregistrementReglage.value = false
+  }
+}
 async function changerAffichage(valeur: boolean) {
   enregistrementReglage.value = true
   try {
@@ -119,6 +133,16 @@ const dateCourte = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)
         <span class="interrupteur" aria-hidden="true" />
         <span><span class="gras">Afficher les projets livrés dans le pointage</span>
           <span class="texte-xs texte-doux">{{ afficherDansPointage ? 'Visibles et grisés (« Livré : verrouillé ») dans Mon temps.' : 'Masqués : ils n’apparaissent plus dans Mon temps.' }}</span></span>
+      </label>
+    </section>
+
+    <section class="carte carte-corps reglage-pointage">
+      <label class="interrupteur-ligne">
+        <input type="checkbox" role="switch" :checked="afficherBloques" :disabled="!auth.peut('modifier', 'parametres_livrable') || enregistrementReglage"
+          @change="changerAffichageBloques(($event.target as HTMLInputElement).checked)" />
+        <span class="interrupteur" aria-hidden="true" />
+        <span><span class="gras">Afficher les éléments bloqués dans le pointage</span>
+          <span class="texte-xs texte-doux">{{ afficherBloques ? 'Projets et descriptions bloqués à la main (Marchés > Ajouter un marché) : visibles et grisés (« Bloqué ») dans Mon temps.' : 'Masqués : ils n’apparaissent plus dans Mon temps.' }}</span></span>
       </label>
     </section>
 

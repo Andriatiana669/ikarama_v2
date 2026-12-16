@@ -167,6 +167,9 @@ class PointageSerializer(serializers.ModelSerializer):
             projets |= {part.description.projet for part in instance.parts.select_related('description__projet')}
             projets |= {instance.projet} if instance.projet_id else set()
         verifier_non_verrouille(projets)
+        from marches.livrable import verifier_descriptions_non_bloquees
+        verifier_descriptions_non_bloquees(list(donnees.get('descriptions') or [])
+                                           + ([part.description for part in instance.parts.select_related('description')] if instance else []))
         verifier_chevauchement(moi, jour, debut, fin, sauf=getattr(instance, 'pk', None))
         if valeur('pause'):
             # Une seule pause par jour

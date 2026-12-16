@@ -1054,3 +1054,42 @@ class LigneDepuisPointageTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         if reponse.status_code == 400:
             self.assertIn('ligne', reponse.data.get('erreurs', reponse.data))
             self.assertEqual(Pointage.objects.count(), nombre)
+
+
+class BlocageManuelTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_bloquer_projet_et_description(self):
+        from gsheets.models import LigneFeuille
+        from marches.models import HistoriqueMarche, ParametresLivrable
+        self.creer()
+        production = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        pointer = lambda d, debut='08:00', fin='09:00': self.client.post('/api/pointages/', {
+            'date': lundi.isoformat(), 'heure_debut': debut, 'heure_fin': fin, 'descriptions': [d.id], 'tache': production.id}, format='json')
+        self.assertEqual(pointer(self.d1).status_code, 201)
+        # Sans l'autorisation « Marchés > Blocage » : refusé
+        self.assertEqual(self.client_de('PR2').post(f'/api/marches/descriptions/{self.d1.id}/bloquer/', {'bloque': True}, format='json').status_code, 403)
+        # Description bloquée : plus de pointage, ligne verrouillée (motif « bloque »), historique
+        self.assertEqual(self.client.post(f'/api/marches/descriptions/{self.d1.id}/bloquer/', {'bloque': True}, format='json').status_code, 200)
+        reponse = pointer(self.d1, '09:00', '10:00')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('bloqué', str(reponse.data))
+        ligne = LigneFeuille.objects.get(description=self.d1)
+        reponse = self.client.patch(f'/api/gsheets/lignes/{ligne.id}/', {'avancement': 50}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertTrue(any(c['champ'] == 'bloque' and c['nouveau'] == 'Oui'
+                            for h in HistoriqueMarche.objects.filter(type_objet='DESCRIPTION', objet_id=self.d1.id) for c in h.changements))
+        # La description voisine reste pointable
+        self.assertEqual(pointer(self.d2, '10:00', '11:00').status_code, 201)
+        # Mon temps : grisée par défaut, masquée si le réglage est coupé
+        def descriptions():
+            arbre = self.client.get('/api/pointages/arborescence/', {'affaire': self.affaire.id}).data
+            return {d['nom']: d['bloque'] for pr in arbre['prestations'] for p in pr['projets'] for d in p['descriptions']}
+        self.assertEqual(descriptions()[self.d1.nom], True)
+        ParametresLivrable.objects.update_or_create(pk=1, defaults={'afficher_bloques_dans_pointage': False})
+        self.assertNotIn(self.d1.nom, descriptions())
+        # Projet bloqué : tout le projet ; débloquer rend le pointage possible
+        self.client.post(f'/api/marches/descriptions/{self.d1.id}/bloquer/', {'bloque': False}, format='json')
+        self.client.post(f'/api/marches/projets/{self.projet.id}/bloquer/', {'bloque': True}, format='json')
+        self.assertEqual(pointer(self.d2, '11:00', '12:00').status_code, 400)
+        self.client.post(f'/api/marches/projets/{self.projet.id}/bloquer/', {'bloque': False}, format='json')
+        self.assertEqual(pointer(self.d2, '11:00', '12:00').status_code, 201)

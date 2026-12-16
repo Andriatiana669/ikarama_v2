@@ -128,6 +128,14 @@ sans note compte pour 0). Filtres Affaires, Prestations, Projets / Communes et L
 comme celui des feuilles (filtres par classe de note, colonnes, recherche, pagination, export) ; l'œil détaille le calcul. Par défaut,
 chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendement > Notes »).
 
+## Bloquer un projet / une commune ou une description
+
+Dans Marchés > Ajouter un marché, le cadenas (autorisation « Marchés > Blocage ») **bloque** ou **débloque**, sans motif,
+un projet / une commune (toutes ses descriptions) ou une seule description. Comme pour un projet livré : plus de
+pointage (ni ajout, ni modification, ni suppression) et ses lignes de feuille passent en lecture seule. Dans Mon temps,
+les éléments bloqués sont grisés (« Bloqué ») ou masqués, selon le réglage de Paramètres > Livrable. Chaque blocage
+est inscrit dans l'historique du Marché.
+
 ## Historique du Marché
 
 Dans Marchés > Ajouter un marché, l'icône 📄 (« Historique ») d'une affaire, d'une prestation, d'un projet / commune ou

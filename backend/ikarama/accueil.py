@@ -57,9 +57,10 @@ class AccueilView(APIView):
         moi = getattr(request.user, 'employe', None)
         aujourd_hui = aujourdhui()
         lundi = aujourd_hui - timedelta(days=aujourd_hui.weekday())
-        from citations.service import citation_du_jour
+        from citations.service import citation_pour
         reponse = {'employe': EmployeResumeSerializer(moi).data if moi else None, 'date': aujourd_hui.isoformat(),
-                   'citation': citation_du_jour(aujourd_hui)}   # Paramètres > Citations, tirée au hasard chaque jour
+                   # Paramètres > Citations : tirée au hasard pour chaque personne, gardée pendant la durée réglée
+                   'citation': citation_pour(moi.pk if moi else request.user.pk)}
 
         # --- Employé ---------------------------------------------------------------
         if moi:

@@ -116,11 +116,13 @@ class ParametresMessagesView(APIView):
 class ParametresLivrableView(APIView):
     def get(self, request):
         verifier(request.user, 'parametres_livrable', 'voir')
-        return Response({'afficher_dans_pointage': ParametresLivrable.actuels().afficher_dans_pointage})
+        p = ParametresLivrable.actuels()
+        return Response({'afficher_dans_pointage': p.afficher_dans_pointage, 'afficher_bloques_dans_pointage': p.afficher_bloques_dans_pointage})
 
     def put(self, request):
         verifier(request.user, 'parametres_livrable', 'modifier')
         p = ParametresLivrable.actuels()
         p.afficher_dans_pointage = bool(request.data.get('afficher_dans_pointage', p.afficher_dans_pointage))
+        p.afficher_bloques_dans_pointage = bool(request.data.get('afficher_bloques_dans_pointage', p.afficher_bloques_dans_pointage))
         p.save()
-        return Response({'afficher_dans_pointage': p.afficher_dans_pointage})
+        return Response({'afficher_dans_pointage': p.afficher_dans_pointage, 'afficher_bloques_dans_pointage': p.afficher_bloques_dans_pointage})

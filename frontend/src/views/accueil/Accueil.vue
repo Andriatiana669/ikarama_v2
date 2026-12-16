@@ -91,7 +91,7 @@ const GRAVITES: Record<string, string> = { erreur: 'ko', attention: 'att', info:
           <div class="cercle-jour" role="img" :aria-label="`${heures(minutesJour)} pointées sur 8 h`">
             <svg viewBox="0 0 120 120" aria-hidden="true">
               <circle cx="60" cy="60" r="52" class="fond-jauge" />
-              <circle cx="60" cy="60" r="52" class="arc-jauge" :stroke-dasharray="arcJour" transform="rotate(-90 60 60)" />
+              <circle cx="60" cy="60" r="52" class="arc-jauge" :class="{ complet: !resteJour }" :stroke-dasharray="arcJour" transform="rotate(-90 60 60)" />
             </svg>
             <span class="valeur-jauge"><strong>{{ heures(minutesJour) }}</strong><span>sur 8 h</span></span>
           </div>
@@ -234,7 +234,8 @@ const GRAVITES: Record<string, string> = { erreur: 'ko', attention: 'att', info:
 .cercle-jour { position: relative; width: 132px; height: 132px; flex: none; }
 .cercle-jour svg { display: block; width: 100%; height: 100%; }
 .fond-jauge { fill: none; stroke: var(--surface-douce); stroke-width: 11; }
-.arc-jauge { fill: none; stroke: var(--rouge); stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray 0.6s ease; }
+.arc-jauge { fill: none; stroke: var(--rouge); stroke-width: 11; stroke-linecap: round; transition: stroke-dasharray 0.6s ease, stroke 0.4s; }
+.arc-jauge.complet { stroke: var(--succes); }   /* journée complète : la jauge passe au vert */
 .valeur-jauge { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--marine); }
 .valeur-jauge strong { font-size: 1.7rem; line-height: 1.1; }
 .valeur-jauge span { font-size: var(--taille-xs); color: var(--texte-doux); }

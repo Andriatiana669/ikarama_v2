@@ -369,7 +369,7 @@ class EcritureSurAffaireMixin:
 
 class ProjetViewSet(EcritureSurAffaireMixin, BaseMarche):
     MODULE = 'marches_projets'
-    verbes_actions = {**BaseMarche.verbes_actions, 'transferer': 'modifier'}
+    verbes_actions = {**BaseMarche.verbes_actions, 'transferer': 'modifier', 'bloquer': 'voir'}
     CHEMIN_AFFAIRE = 'affaire'
     serializer_class = ProjetSerializer
 
@@ -388,6 +388,16 @@ class ProjetViewSet(EcritureSurAffaireMixin, BaseMarche):
         transferer(projet, prestation, rendement, getattr(request.user, 'employe', None))
         projet.refresh_from_db()
         return Response(self.get_serializer(projet).data)
+
+    @action(detail=True, methods=['post'])
+    def bloquer(self, request, pk=None):
+        """Bloquer / débloquer à la main, sans motif : {bloque: true|false} (autorisation « Marchés > Blocage »)."""
+        from autorisations.droits import verifier
+        objet = self.get_object()
+        verifier(request.user, 'marches_blocage', 'modifier', self.affaire_de(objet))
+        objet.bloque = bool(request.data.get('bloque', True))
+        objet.save(update_fields=['bloque'])   # historique du Marché : « Bloqué(e) : Non -> Oui »
+        return Response(self.get_serializer(objet).data)
 
     def affaire_de(self, objet):
         return objet.affaire
@@ -421,6 +431,7 @@ class StatutViewSet(BaseMarche):
 class DescriptionViewSet(EcritureSurAffaireMixin, BaseMarche):
     """Descriptions d'un projet : toujours filtrer par ?projet=<id>."""
     MODULE = 'marches_descriptions'
+    verbes_actions = {**BaseMarche.verbes_actions, 'bloquer': 'voir'}   # le droit vérifié est « Marchés > Blocage »
     CHEMIN_AFFAIRE = 'projet__affaire'
     serializer_class = DescriptionSerializer
 
@@ -434,6 +445,16 @@ class DescriptionViewSet(EcritureSurAffaireMixin, BaseMarche):
     def get_queryset(self):
         queryset = super().get_queryset()
         return self.filtrer_lecture(queryset) if self.action in self.LECTURE else queryset
+
+    @action(detail=True, methods=['post'])
+    def bloquer(self, request, pk=None):
+        """Bloquer / débloquer à la main, sans motif : {bloque: true|false} (autorisation « Marchés > Blocage »)."""
+        from autorisations.droits import verifier
+        objet = self.get_object()
+        verifier(request.user, 'marches_blocage', 'modifier', self.affaire_de(objet))
+        objet.bloque = bool(request.data.get('bloque', True))
+        objet.save(update_fields=['bloque'])   # historique du Marché : « Bloqué(e) : Non -> Oui »
+        return Response(self.get_serializer(objet).data)
 
     def affaire_de(self, objet):
         return objet.projet.affaire

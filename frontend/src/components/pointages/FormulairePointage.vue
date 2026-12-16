@@ -134,6 +134,8 @@ const nomsProjets = computed(() => {
 })
 // Paramètres > Livrable : un nom dont tous les projets sont verrouillés est grisé
 const nomVerrouille = (nom: string) => tousLesProjets.value.filter((p) => cle(p.nom) === cle(nom)).every((p) => p.verrouille)
+/** « Bloqué » (à la main, Marché) ou « Livré : verrouillé » (Paramètres > Livrable) */
+const libelleVerrou = (projets: { motif_verrou?: string | null }[]) => (projets.some((p) => p.motif_verrou === 'bloque') ? ' — Bloqué' : ' — Livré : verrouillé')
 const projetsDuNom = computed(() => (nomProjet.value ? tousLesProjets.value.filter((p) => cle(p.nom) === cle(nomProjet.value!)) : []))
 const prestationsDuProjet = computed(() => prestations.value.filter((pr) => projetsDuNom.value.some((p) => p.prestation_id === pr.id)))
 const prestationChoisie = computed(() => prestations.value.find((p) => p.id === prestation.value) ?? null)
@@ -234,7 +236,7 @@ const description = computed({
   set: (id: Identifiant | null) => (choisies.value = id ? [id] : []),
 })
 function toutCocher(oui: boolean) {
-  choisies.value = oui ? descriptions.value.map((d) => d.id) : []
+  choisies.value = oui ? descriptions.value.filter((d) => !d.bloque).map((d) => d.id) : []   // les bloquées sont ignorées
 }
 function basculer(id: Identifiant) {
   choisies.value = choisies.value.includes(id) ? choisies.value.filter((d) => d !== id) : [...choisies.value, id]
@@ -387,7 +389,7 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
           :aide="affaire && !chargementArbre && !nomsProjets.length ? 'Aucun projet / commune pour cette affaire.' : undefined">
           <select :id="id" v-model="nomProjet" class="saisie" :disabled="!nomsProjets.length">
             <option :value="null" disabled>{{ chargementArbre ? 'Chargement…' : 'Choisir' }}</option>
-            <option v-for="n in nomsProjets" :key="n" :value="n" :disabled="nomVerrouille(n)">{{ n }}{{ nomVerrouille(n) ? ' — Livré : verrouillé' : '' }}</option>
+            <option v-for="n in nomsProjets" :key="n" :value="n" :disabled="nomVerrouille(n)">{{ n }}{{ nomVerrouille(n) ? libelleVerrou(tousLesProjets.filter((p) => cle(p.nom) === cle(n))) : '' }}</option>
           </select>
         </UiChamp>
         <UiChamp v-slot="{ id }" libelle="Prestation" requis :erreur="premier('prestation')"
@@ -395,7 +397,7 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
           <select :id="id" v-model="prestation" class="saisie" :disabled="!prestationsDuProjet.length">
             <option :value="null" disabled>{{ nomProjet ? 'Choisir' : 'Choisissez d’abord le projet / la commune' }}</option>
             <option v-for="p in prestationsDuProjet" :key="p.id" :value="p.id"
-              :disabled="projetsDuNom.find((x) => x.prestation_id === p.id)?.verrouille">{{ p.nom }}{{ projetsDuNom.find((x) => x.prestation_id === p.id)?.verrouille ? ' — Livré : verrouillé' : '' }}</option>
+              :disabled="projetsDuNom.find((x) => x.prestation_id === p.id)?.verrouille">{{ p.nom }}{{ projetsDuNom.find((x) => x.prestation_id === p.id)?.verrouille ? libelleVerrou(projetsDuNom.filter((x) => x.prestation_id === p.id)) : '' }}</option>
           </select>
         </UiChamp>
       </div>
@@ -421,8 +423,8 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
         :aide="projet && !descriptions.length ? 'Aucune description pour ce projet.' : undefined">
         <select :id="id" v-model="description" class="saisie" :disabled="!descriptions.length">
           <option :value="null" disabled>Choisir</option>
-          <option v-for="d in descriptions" :key="d.id" :value="d.id">
-            {{ d.nom }} ({{ formatNombre(d.quantite) }} {{ prestationChoisie?.unite }}){{ d.ligne ? ` – ${d.ligne.feuille}` : ' – hors feuille' }}
+          <option v-for="d in descriptions" :key="d.id" :value="d.id" :disabled="d.bloque">
+            {{ d.nom }} ({{ formatNombre(d.quantite) }} {{ prestationChoisie?.unite }}){{ d.ligne ? ` – ${d.ligne.feuille}` : ' – hors feuille' }}{{ d.bloque ? ' — Bloqué' : '' }}
           </option>
         </select>
       </UiChamp>
@@ -451,17 +453,18 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
         <p v-if="!projet" class="texte-xs texte-doux">Choisissez d'abord l'affaire, le projet / la commune et la prestation.</p>
         <p v-else-if="!descriptions.length" class="texte-xs texte-doux">Aucune description pour ce projet.</p>
         <div v-else class="tout-cocher">
-          <button type="button" class="lien" :disabled="choisies.length === descriptions.length" @click="toutCocher(true)">
+          <button type="button" class="lien" :disabled="choisies.length === descriptions.filter((d) => !d.bloque).length" @click="toutCocher(true)">
             <i class="bi bi-check2-all" aria-hidden="true" /> Tout cocher</button>
           <button type="button" class="lien" :disabled="!choisies.length" @click="toutCocher(false)">
             <i class="bi bi-x-lg" aria-hidden="true" /> Tout décocher</button>
           <span class="texte-xs texte-doux">{{ choisies.length }} / {{ descriptions.length }} cochée(s)</span>
         </div>
         <ul v-if="projet && descriptions.length" class="multiples">
-          <li v-for="d in descriptions" :key="d.id">
+          <li v-for="d in descriptions" :key="d.id" :class="{ bloquee: d.bloque }">
             <label class="case">
-              <input type="checkbox" :checked="choisies.includes(d.id)" @change="basculer(d.id)" />
+              <input type="checkbox" :checked="choisies.includes(d.id)" :disabled="d.bloque && !choisies.includes(d.id)" @change="basculer(d.id)" />
               <span class="gras">{{ d.nom }}</span>
+              <span v-if="d.bloque" class="etiquette-bloque"><i class="bi bi-lock-fill" aria-hidden="true" /> Bloqué</span>
               <span class="texte-xs texte-doux">{{ formatNombre(d.quantite) }} {{ prestationChoisie?.unite }}{{ d.ligne ? `, ${d.ligne.feuille}` : ', hors feuille' }}</span>
             </label>
             <span v-if="choisies.includes(d.id) && reportDt" class="quantite-multiple">
@@ -541,6 +544,8 @@ const premier = (cle: string) => (Array.isArray(erreurs.value[cle]) ? erreurs.va
 </template>
 
 <style scoped>
+.multiples li.bloquee { opacity: 0.55; }
+.etiquette-bloque { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--rouge) 12%, var(--surface)); color: var(--rouge); font-size: var(--taille-xs); font-weight: 700; }
 .ligne-feuille { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--e2) var(--e3); margin: 0; padding: var(--e3); border: 1px solid var(--bordure); border-radius: var(--rayon); }
 .ligne-feuille legend { padding: 0 6px; }
 .ligne-feuille .champ-erreur { grid-column: 1 / -1; }

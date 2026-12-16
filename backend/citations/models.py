@@ -15,3 +15,18 @@ class Citation(models.Model):
 
     def __str__(self):
         return self.texte[:60]
+
+
+class ParametresCitations(models.Model):
+    """Durée pendant laquelle chacun garde la même citation (une seule ligne, pk=1)."""
+    OUVERTURE, MINUTES, HEURES, JOURS = 'ouverture', 'minutes', 'heures', 'jours'
+    UNITES = [(OUVERTURE, 'À chaque ouverture de l’Accueil'), (MINUTES, 'Minutes'), (HEURES, 'Heures'), (JOURS, 'Jours')]
+    duree = models.PositiveIntegerField('durée avant changement', default=1)
+    unite = models.CharField(max_length=10, choices=UNITES, default=JOURS)
+
+    class Meta:
+        verbose_name = 'Paramètres des citations'
+
+    @classmethod
+    def actuels(cls):
+        return cls.objects.get_or_create(pk=1)[0]

@@ -245,6 +245,8 @@ class Projet(Ordonnable, Horodatage):
 
     # Paramètres > Livrable : un projet entièrement livré est verrouillé ; débloqué ici par exception
     livrable_debloque = models.BooleanField('débloqué (livrable)', default=False)
+    # Marchés > Ajouter un marché : bloqué à la main (comme « Livré » : plus de pointage ni de saisie dans ses lignes)
+    bloque = models.BooleanField('bloqué', default=False)
 
     class Meta:
         ordering = ['ordre', 'id']
@@ -288,6 +290,8 @@ class Description(Ordonnable, Horodatage):
 
     # Report DT : quantité linéaire (ML), saisie ; la Quantité en est calculée
     quantite_lineaire = models.DecimalField('quantité linéaire (ML)', max_digits=14, decimal_places=2, null=True, blank=True)
+    # Bloquée à la main (Marchés > Ajouter un marché) : plus de pointage ni de saisie dans sa ligne de feuille
+    bloque = models.BooleanField('bloquée', default=False)
 
     class Meta:
         ordering = ['ordre', 'id']
@@ -464,6 +468,8 @@ class ParametresLivrable(models.Model):
     """Paramètres > Livrable : réglages (une seule ligne, pk=1)."""
     # Mon temps : projets livrés (verrouillés) affichés grisés, ou masqués
     afficher_dans_pointage = models.BooleanField('afficher les projets livrés dans le pointage (grisés)', default=True)
+    # Mon temps : projets / descriptions bloqués à la main affichés grisés (« Bloqué »), ou masqués
+    afficher_bloques_dans_pointage = models.BooleanField('afficher les éléments bloqués dans le pointage (grisés)', default=True)
 
     @classmethod
     def actuels(cls):

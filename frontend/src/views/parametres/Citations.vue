@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { citationsApi } from '@/api'
-import type { Citation } from '@/api/citations'
+import type { Citation, ParametresCitations } from '@/api/citations'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/store/auth'
 import EnTetePage from '@/components/ui/EnTetePage.vue'
@@ -19,12 +19,22 @@ const duJour = ref<Omit<Citation, 'actif'> | null>(null)
 const nouvelle = ref({ texte: '', auteur: '' })
 const enEdition = ref<Citation | null>(null)
 const recherche = ref('')
+const reglage = ref<ParametresCitations>({ duree: 1, unite: 'jours' })
+async function enregistrerReglage() {
+  try {
+    reglage.value = await citationsApi.enregistrerParametres(reglage.value)
+    toast.succes('Réglage enregistré')
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
 
 async function charger() {
   try {
     const r = await citationsApi.lister()
     citations.value = r.citations
     duJour.value = r.du_jour
+    reglage.value = r.parametres
   } catch (e) {
     toast.erreur(e)
   }
@@ -76,10 +86,25 @@ async function supprimer(c: Citation) {
 
 <template>
   <div class="page pile">
-    <EnTetePage titre="Citations" description="L’Accueil affiche chaque jour une citation tirée au hasard parmi les citations actives : la même pour tout le monde, toute la journée." />
+    <EnTetePage titre="Citations" description="L’Accueil affiche à chaque personne une citation tirée au hasard parmi les citations actives ; chacun la garde pendant la durée choisie ci-dessous." />
+
+    <section class="carte carte-corps reglage">
+      <span class="champ-libelle">Changer de citation</span>
+      <select v-model="reglage.unite" class="saisie" aria-label="Fréquence de changement" :disabled="!peutModifier">
+        <option value="ouverture">À chaque ouverture de l’Accueil</option>
+        <option value="minutes">Toutes les … minutes</option>
+        <option value="heures">Toutes les … heures</option>
+        <option value="jours">Tous les … jours</option>
+      </select>
+      <input v-if="reglage.unite !== 'ouverture'" v-model.number="reglage.duree" class="saisie duree" type="number" min="1" max="1000"
+        :aria-label="`Nombre de ${reglage.unite}`" :disabled="!peutModifier" />
+      <span v-if="reglage.unite !== 'ouverture'" class="texte-petit">{{ reglage.unite }}</span>
+      <UiBouton v-if="peutModifier" variante="primaire" icone="check-lg" @click="enregistrerReglage">Enregistrer</UiBouton>
+      <span class="texte-xs texte-doux">Chaque personne a sa propre citation ; elle change à la fin de chaque période (les jours commencent à minuit).</span>
+    </section>
 
     <section v-if="duJour" class="carte carte-corps du-jour">
-      <span class="texte-xs gras">Citation du jour</span>
+      <span class="texte-xs gras">Exemple de citation en ce moment</span>
       <blockquote>« {{ duJour.texte }} »</blockquote>
       <span v-if="duJour.auteur" class="texte-petit texte-doux">{{ duJour.auteur }}</span>
     </section>
@@ -125,6 +150,10 @@ async function supprimer(c: Citation) {
 </template>
 
 <style scoped>
+.reglage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e3); }
+.reglage select { width: auto; }
+.reglage .duree { width: 90px; }
+.reglage .texte-xs { flex-basis: 100%; }
 .du-jour { display: flex; flex-direction: column; gap: 6px; text-align: center; }
 .du-jour blockquote { margin: 0; font-size: 1.15rem; font-style: italic; color: var(--marine); }
 .ajout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: var(--e3); align-items: end; }

@@ -5,6 +5,7 @@
   lecture (Mes marchés) : consultation seulement.
 -->
 <script setup lang="ts">
+import { useToast } from '@/composables/useToast'
 import HistoriqueMarche from '@/components/marches/HistoriqueMarche.vue'
 import { useAuthStore } from '@/store/auth'
 import { computed, ref } from 'vue'
@@ -84,6 +85,18 @@ const auth = useAuthStore()
 // Historique (création, modifications, suppression) de l'élément
 const historique = ref<{ id: number; nom: string } | null>(null)
 const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => { if (!v) historique.value = null } })
+// Bloquer / débloquer à la main, sans motif (autorisation « Marchés > Blocage ») : comme « Livré »,
+// plus de pointage ni de saisie dans les lignes de feuille
+const toastBlocage = useToast()
+async function basculerBlocage(element: { id: number; nom: string; bloque?: boolean }) {
+  try {
+    await descriptionsApi.action(element.id, 'bloquer', { bloque: !element.bloque })
+    toastBlocage.succes(`« ${element.nom} » ${element.bloque ? 'débloqué(e)' : 'bloqué(e)'}`)
+    tableau.value?.recharger()
+  } catch (e) {
+    toastBlocage.erreur(e)
+  }
+}
 </script>
 
 <template>
@@ -112,7 +125,9 @@ const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => {
       </UiBouton>
     </template>
     <template #cellule-quantite_lineaire="{ ligne }">{{ ligne.quantite_lineaire === null ? '—' : formatNombre(ligne.quantite_lineaire) }}</template>
-    <template #cellule-nom="{ ligne }"><span class="gras">{{ ligne.nom }}</span></template>
+    <template #cellule-nom="{ ligne }"><span class="gras">{{ ligne.nom }}</span>
+      <span v-if="(ligne as { bloque?: boolean }).bloque" class="etiquette-bloque" title="Bloqué à la main : plus de pointage ni de saisie dans ses lignes de feuille">
+        <i class="bi bi-lock-fill" aria-hidden="true" /> Bloqué</span></template>
     <template #cellule-quantite="{ ligne }">{{ formatNombre(ligne.quantite) }}</template>
     <template #cellule-temps="{ ligne }">
       <span :title="ligne.temps ? 'Temps de prod + contrôle + reprise (feuilles)' : undefined">{{ ligne.temps ? `${formatNombre(ligne.temps)} h` : '—' }}</span>
@@ -120,6 +135,9 @@ const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => {
     <template #cellule-statut="{ ligne }"><StatutSuivi :statut="ligne.statut" /></template>
     <template v-if="!lecture" #actions-ligne="{ ligne }">
       <UiBouton variante="fantome" icone="journal-text" petit icone-seule @click.stop="historique = { id: ligne.id, nom: ligne.nom }">Historique</UiBouton>
+      <UiBouton v-if="auth.peut('modifier', 'marches_blocage')" variante="fantome" petit icone-seule
+        :icone="(ligne as { bloque?: boolean }).bloque ? 'lock-fill' : 'unlock'" :class="{ 'bouton-bloque': (ligne as { bloque?: boolean }).bloque }"
+        @click.stop="basculerBlocage(ligne as { id: number; nom: string; bloque?: boolean })">{{ (ligne as { bloque?: boolean }).bloque ? 'Débloquer' : 'Bloquer' }}</UiBouton>
       <UiBouton v-if="auth.peut('modifier', 'marches_descriptions')" variante="fantome" icone="pencil" petit icone-seule @click="edition.ouvrir(ligne as DescriptionProjet)">Modifier</UiBouton>
       <UiBouton v-if="auth.peut('supprimer', 'marches_descriptions')" variante="fantome" icone="trash" petit icone-seule @click="edition.supprimer(ligne as DescriptionProjet, ligne.nom)">Supprimer</UiBouton>
     </template>
@@ -136,6 +154,9 @@ const historiqueOuvert = computed({ get: () => !!historique.value, set: (v) => {
 </template>
 
 <style scoped>
+.etiquette-bloque { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 8px; border-radius: 999px;
+  background: color-mix(in srgb, var(--rouge) 12%, var(--surface)); color: var(--rouge); font-size: var(--taille-xs); font-weight: 700; }
+.bouton-bloque { color: var(--rouge); }
 .total {
   padding: 2px 10px;
   border-radius: 999px;

@@ -204,6 +204,8 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
     def perform_destroy(self, instance):
         from marches.livrable import verifier_non_verrouille
         verifier_non_verrouille({part.description.projet for part in instance.parts.select_related('description__projet')})
+        from marches.livrable import verifier_descriptions_non_bloquees
+        verifier_descriptions_non_bloquees([part.description for part in instance.parts.select_related('description')])
         supprimer_pointage(instance)
 
     @action(detail=False, methods=['get'])
@@ -284,28 +286,37 @@ class PointageViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, viewsets
 
         from autorisations.droits import peut_sur
         quantite_modifiable = peut_sur(request.user, 'pointages_quantite', 'modifier', affaire)
-        from marches.livrable import projets_verrouilles
-        verrouilles = projets_verrouilles(Projet.objects.filter(affaire=affaire))
+        from marches.livrable import projets_bloques, projets_livres_verrouilles
+        projets_affaire = Projet.objects.filter(affaire=affaire)
+        livres = projets_livres_verrouilles(projets_affaire)
+        bloques = projets_bloques(projets_affaire)
+        verrouilles = livres | bloques
         from marches.models import ParametresLivrable
-        masquer_livres = not ParametresLivrable.actuels().afficher_dans_pointage   # Paramètres > Livrable
+        reglages_livrable = ParametresLivrable.actuels()
+        masquer_livres = not reglages_livrable.afficher_dans_pointage                  # Paramètres > Livrable
+        masquer_bloques = not reglages_livrable.afficher_bloques_dans_pointage        # éléments bloqués à la main
         projets = (Projet.objects.filter(affaire=affaire).select_related('prestation').order_by('ordre', 'id')
                    .prefetch_related(Prefetch('descriptions', queryset=Description.objects.order_by('ordre', 'id'))))
         par_prestation = {}
         for projet in projets:
-            if masquer_livres and projet.pk in verrouilles:
+            if masquer_livres and projet.pk in livres:
                 continue   # projet livré, masqué du pointage (Paramètres > Livrable)
-            descriptions_projet = list(projet.descriptions.all())
+            if masquer_bloques and projet.pk in bloques:
+                continue   # projet bloqué à la main, masqué
+            descriptions_projet = [d for d in projet.descriptions.all() if not (masquer_bloques and d.bloque)]
             par_prestation.setdefault(projet.prestation_id, []).append({
                 'id': projet.id, 'nom': projet.nom,
                 # Report DT : Quantité = Quantité linéaire × Surface ÷ Linéaire total
                 'surface_m2': str(projet.surface_m2) if projet.surface_m2 is not None else None,
-                'verrouille': projet.pk in verrouilles,   # Paramètres > Livrable
+                'verrouille': projet.pk in verrouilles,   # livré (Paramètres > Livrable) ou bloqué à la main
+                'motif_verrou': 'bloque' if projet.pk in bloques else 'livre' if projet.pk in livres else None,
                 'lineaire_total': str(sum((d.quantite_lineaire for d in descriptions_projet if d.quantite_lineaire is not None), 0)),
                 'descriptions': [{
                     'id': d.id, 'nom': d.nom, 'quantite': str(d.quantite) if d.quantite is not None else None,
                     'quantite_modifiable': quantite_modifiable,
                     'quantite_lineaire': str(d.quantite_lineaire) if d.quantite_lineaire is not None else None,
                     'ligne': infos_ligne(lignes.get(d.id)),
+                    'bloque': d.bloque,   # bloquée à la main : grisée, non choisissable
                 } for d in descriptions_projet],
             })
         prestations = [{

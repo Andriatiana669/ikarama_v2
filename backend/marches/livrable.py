@@ -32,12 +32,45 @@ def projets_livres(projets=None):
     return {s['description__projet_id'] for s in stats if s['total'] and s['total'] == s['livrees']}
 
 
-def projets_verrouilles(projets=None):
-    """Ids des projets verrouillés : livrés et non débloqués."""
+MESSAGE_BLOQUE = ("« {nom} » est bloqué(e) dans le Marché : plus de pointage ni de saisie dans ses lignes de feuille "
+                  "(à débloquer dans Marchés > Ajouter un marché).")
+
+
+def _ids(projets):
+    if projets is None:
+        return None
+    if hasattr(projets, 'values_list'):
+        return list(projets.values_list('pk', flat=True))
+    return [getattr(p, 'pk', p) for p in projets if p is not None]
+
+
+def projets_bloques(projets=None):
+    """Ids des projets bloqués à la main (Marchés > Ajouter un marché)."""
+    qs = Projet.objects.filter(bloque=True)
+    ids = _ids(projets)
+    if ids is not None:
+        qs = qs.filter(pk__in=ids)
+    return set(qs.values_list('pk', flat=True))
+
+
+def projets_livres_verrouilles(projets=None):
+    """Ids des projets livrés et non débloqués (Paramètres > Livrable)."""
     livres = projets_livres(projets)
     if not livres:
         return set()
     return set(Projet.objects.filter(pk__in=livres, livrable_debloque=False).values_list('pk', flat=True))
+
+
+def projets_verrouilles(projets=None):
+    """Ids des projets verrouillés : livrés et non débloqués, ou bloqués à la main."""
+    return projets_livres_verrouilles(projets) | projets_bloques(projets)
+
+
+def verifier_descriptions_non_bloquees(descriptions):
+    """Lève une erreur claire si une description est bloquée à la main."""
+    for d in descriptions:
+        if d is not None and d.bloque:
+            raise serializers.ValidationError({'detail': MESSAGE_BLOQUE.format(nom=d.nom)})
 
 
 def est_verrouille(projet):
@@ -47,9 +80,12 @@ def est_verrouille(projet):
 def verifier_non_verrouille(projets):
     """Lève une erreur claire si l'un des projets est verrouillé."""
     projets = [p for p in projets if p is not None]
-    verrouilles = projets_verrouilles(projets)
+    bloques = projets_bloques(projets)
+    livres = projets_livres_verrouilles(projets)
     for p in projets:
-        if p.pk in verrouilles:
+        if p.pk in bloques:
+            raise serializers.ValidationError({'detail': MESSAGE_BLOQUE.format(nom=p.nom)})
+        if p.pk in livres:
             raise serializers.ValidationError({'detail': MESSAGE.format(nom=p.nom)})
 
 

@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from autorisations.droits import verifier
 
-from .models import Citation
+from .models import Citation, ParametresCitations
 from .service import citation_du_jour
 
 MODULE = 'parametres_citations'
@@ -18,7 +18,9 @@ def _citation(c):
 class CitationsView(APIView):
     def get(self, request):
         verifier(request.user, MODULE, 'voir')
-        return Response({'citations': [_citation(c) for c in Citation.objects.all()], 'du_jour': citation_du_jour()})
+        p = ParametresCitations.actuels()
+        return Response({'citations': [_citation(c) for c in Citation.objects.all()], 'du_jour': citation_du_jour(),
+                         'parametres': {'duree': p.duree, 'unite': p.unite}})
 
     def post(self, request):
         verifier(request.user, MODULE, 'modifier')
@@ -51,3 +53,21 @@ class CitationView(APIView):
         verifier(request.user, MODULE, 'modifier')
         Citation.objects.filter(pk=pk).delete()
         return Response(status=204)
+
+
+class ParametresCitationsView(APIView):
+    """Durée avant changement : {duree, unite} (unite : ouverture, minutes, heures, jours)."""
+
+    def put(self, request):
+        verifier(request.user, MODULE, 'modifier')
+        p = ParametresCitations.actuels()
+        unite = request.data.get('unite', p.unite)
+        try:
+            duree = int(request.data.get('duree', p.duree))
+        except (TypeError, ValueError):
+            duree = 0
+        if unite not in dict(ParametresCitations.UNITES) or not 1 <= duree <= 1000:
+            return Response({'detail': 'Durée : un nombre de 1 à 1000, en minutes, heures ou jours (ou « à chaque ouverture »).'}, status=400)
+        p.duree, p.unite = duree, unite
+        p.save()
+        return Response({'duree': p.duree, 'unite': p.unite})

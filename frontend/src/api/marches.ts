@@ -94,8 +94,10 @@ export const livrablesApi = {
   debloquer: async (id: Identifiant, motif: string) => (await apiClient.post(`/marches/livrables/${id}/debloquer/`, { motif })).data,
   rebloquer: async (id: Identifiant) => (await apiClient.post(`/marches/livrables/${id}/rebloquer/`)).data,
   /** Projets livrés : affichés (grisés) dans le pointage, ou masqués */
-  parametres: async (): Promise<{ afficher_dans_pointage: boolean }> => (await apiClient.get('/marches/livrables/parametres/')).data,
-  enregistrerParametres: async (d: { afficher_dans_pointage: boolean }) => (await apiClient.put('/marches/livrables/parametres/', d)).data,
+  parametres: async (): Promise<{ afficher_dans_pointage: boolean; afficher_bloques_dans_pointage: boolean }> =>
+    (await apiClient.get('/marches/livrables/parametres/')).data,
+  enregistrerParametres: async (d: { afficher_dans_pointage?: boolean; afficher_bloques_dans_pointage?: boolean }) =>
+    (await apiClient.put('/marches/livrables/parametres/', d)).data,
   exporter: async (colonnes: { cle: string; libelle: string }[], nom: string) => {
     const { data } = await apiClient.get('/marches/livrables/exporter/', { params: { colonnes: JSON.stringify(colonnes) }, responseType: 'blob' })
     telecharger(data, `${nom}.xlsx`)

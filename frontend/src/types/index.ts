@@ -567,10 +567,11 @@ export interface ArborescenceAffaire {
       nom: string
       surface_m2?: string | null
       lineaire_total?: string | null
-      /** Paramètres > Livrable : projet entièrement livré, verrouillé */
+      /** Verrouillé : entièrement livré (Paramètres > Livrable) ou bloqué à la main (Marché) */
       verrouille?: boolean
-      /** quantite_modifiable : droit « Pointages > Quantité des descriptions » sur l'affaire */
-      descriptions: { id: Identifiant; nom: string; quantite: string | null; quantite_modifiable?: boolean
+      motif_verrou?: 'livre' | 'bloque' | null
+      /** quantite_modifiable : droit « Pointages > Quantité des descriptions » sur l'affaire ; bloque : bloquée à la main */
+      descriptions: { id: Identifiant; nom: string; quantite: string | null; quantite_modifiable?: boolean; bloque?: boolean
         /** Report DT : quantité linéaire (ML) ; la Quantité en est calculée */
         quantite_lineaire?: string | null; ligne: LigneDeDescription | null }[]
     }[]

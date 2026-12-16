@@ -344,7 +344,8 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
         <template #cellule-numero="{ ligne }">
           <span class="numero">
             {{ ligne.numero }}
-            <i v-if="ligne.verrouille_livre" class="bi bi-lock-fill cadenas-livre" title="Projet livré : ligne verrouillée (Paramètres > Livrable)"
+            <i v-if="ligne.verrouille_livre" class="bi bi-lock-fill cadenas-livre"
+              :title="(ligne as { motif_verrou?: string }).motif_verrou === 'bloque' ? 'Bloquée à la main : ligne verrouillée (Marchés > Ajouter un marché)' : 'Projet livré : ligne verrouillée (Paramètres > Livrable)'"
               aria-label="Projet livré : ligne verrouillée" />
             <span v-for="p in suivi.occupantsLigne(ligne.id)" :key="p.employe.id" class="present" :title="`${p.employe.identifiant} modifie cette ligne`">
               <UiAvatar :nom="p.employe.nom_affiche" :matricule="p.employe.code_barre" />

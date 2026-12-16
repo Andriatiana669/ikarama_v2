@@ -55,6 +55,9 @@ MODULES = {
         'aide': 'Le tableau Livraison SharePoint RH (prestations choisies dans Type de paiement). Même le superadmin a besoin d’un rôle.'},
     'tableau_livraison_donnees': {'libelle': 'Tableau Livraison > Données', 'cible': None, 'actions': ['voir', 'modifier'], 'strict': True,
                                   'aide': 'Les listes de choix du Tableau Livraison (agences…). Même le superadmin a besoin d’un rôle.'},
+    'marches_blocage': {'libelle': 'Marchés > Blocage', 'cible': 'affaires', 'actions': ['modifier'],
+                        'aide': 'Bloquer / débloquer à la main un projet / une commune ou une description (comme « Livré » : '
+                                'plus de pointage ni de saisie dans ses lignes de feuille).'},
     'marches_type_membre': {'libelle': 'Marchés > Type de membre', 'cible': 'affaires', 'actions': ['voir', 'exporter'],
                             'aide': 'L’historique des membres d’une affaire (ajouts, retraits, passages permanent <-> renfort).'},
     'tableau_suivi': {'libelle': 'Tableau de suivi', 'cible': 'affaires', 'actions': ['voir', 'exporter'],

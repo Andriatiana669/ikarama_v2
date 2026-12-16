@@ -267,9 +267,10 @@ class ProjetSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
         model = Projet
         fields = ['id', 'numero', 'affaire', 'prestation', 'prestation_nom', 'nom', 'quantite', 'unite',
                   'rendement', 'rendement_valeur', 'date_livraison_initiale', 'date_livraison', 'temps', 'temps_tache', 'statut', 'nb_descriptions',
-                  'report_dt', 'surface_m2', 'lineaire_total', 'cree_par_details', 'cree_le']
-        # La quantité est la somme des quantités des descriptions : jamais saisie directement
-        read_only_fields = ['numero', 'quantite']
+                  'report_dt', 'surface_m2', 'lineaire_total', 'bloque', 'cree_par_details', 'cree_le']
+        # La quantité est la somme des quantités des descriptions : jamais saisie directement ;
+        # « bloque » se change par l'action bloquer (autorisation « Marchés > Blocage »)
+        read_only_fields = ['numero', 'quantite', 'bloque']
 
     def get_statut(self, obj):
         return self.get_statut_suivi(obj)
@@ -312,8 +313,8 @@ class DescriptionSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer
     class Meta:
         model = Description
         fields = ['id', 'numero', 'projet', 'nom', 'quantite', 'quantite_lineaire', 'report_dt', 'unite', 'temps', 'statut',
-                  'cree_par_details', 'cree_le']
-        read_only_fields = ['numero']
+                  'bloque', 'cree_par_details', 'cree_le']
+        read_only_fields = ['numero', 'bloque']
 
     def get_statut(self, obj):
         return self.get_statut_suivi(obj)
