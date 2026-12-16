@@ -126,8 +126,9 @@ async function basculerBlocage(element: { id: number; nom: string; bloque?: bool
     </template>
     <template #cellule-quantite_lineaire="{ ligne }">{{ ligne.quantite_lineaire === null ? '—' : formatNombre(ligne.quantite_lineaire) }}</template>
     <template #cellule-nom="{ ligne }"><span class="gras">{{ ligne.nom }}</span>
-      <span v-if="(ligne as { bloque?: boolean }).bloque" class="etiquette-bloque" title="Bloqué à la main : plus de pointage ni de saisie dans ses lignes de feuille">
-        <i class="bi bi-lock-fill" aria-hidden="true" /> Bloqué</span></template>
+      <span v-if="(ligne as { bloque?: boolean }).bloque" class="etiquette-bloque"
+        title="Bloqué à la main : plus de pointage ni de saisie dans ses lignes de feuille, sauf pour la personne qui a bloqué">
+        <i class="bi bi-lock-fill" aria-hidden="true" /> Bloqué{{ (ligne as { bloque_par_nom?: string | null }).bloque_par_nom ? ` par ${(ligne as { bloque_par_nom?: string | null }).bloque_par_nom}` : '' }}</span></template>
     <template #cellule-quantite="{ ligne }">{{ formatNombre(ligne.quantite) }}</template>
     <template #cellule-temps="{ ligne }">
       <span :title="ligne.temps ? 'Temps de prod + contrôle + reprise (feuilles)' : undefined">{{ ligne.temps ? `${formatNombre(ligne.temps)} h` : '—' }}</span>

@@ -143,7 +143,8 @@ const toastBlocage = useToast()
 async function basculerBlocage(element: { id: number; nom: string; bloque?: boolean }) {
   try {
     await projetsApi.action(element.id, 'bloquer', { bloque: !element.bloque })
-    toastBlocage.succes(`« ${element.nom} » ${element.bloque ? 'débloqué(e)' : 'bloqué(e)'}`)
+    toastBlocage.succes(`« ${element.nom} » ${element.bloque ? 'débloqué, avec toutes ses descriptions' : 'bloqué, avec toutes ses descriptions'}`)
+    emit('modifie')   // les descriptions affichées changent aussi
     tableau.value?.recharger()
   } catch (e) {
     toastBlocage.erreur(e)
@@ -175,8 +176,9 @@ async function basculerBlocage(element: { id: number; nom: string; bloque?: bool
     <template #cellule-surface_m2="{ ligne }">{{ ligne.surface_m2 === null ? '—' : formatNombre(ligne.surface_m2) }}</template>
     <template #cellule-lineaire_total="{ ligne }">{{ ligne.lineaire_total === null ? '—' : formatNombre(ligne.lineaire_total) }}</template>
     <template #cellule-nom="{ ligne }"><span class="gras">{{ ligne.nom }}</span>
-      <span v-if="(ligne as { bloque?: boolean }).bloque" class="etiquette-bloque" title="Bloqué à la main : plus de pointage ni de saisie dans ses lignes de feuille">
-        <i class="bi bi-lock-fill" aria-hidden="true" /> Bloqué</span></template>
+      <span v-if="(ligne as { bloque?: boolean }).bloque" class="etiquette-bloque"
+        title="Bloqué à la main : plus de pointage ni de saisie dans ses lignes de feuille, sauf pour la personne qui a bloqué">
+        <i class="bi bi-lock-fill" aria-hidden="true" /> Bloqué{{ (ligne as { bloque_par_nom?: string | null }).bloque_par_nom ? ` par ${(ligne as { bloque_par_nom?: string | null }).bloque_par_nom}` : '' }}</span></template>
     <template #cellule-quantite="{ ligne }">
       <span title="Somme des quantités des descriptions">{{ formatNombre(ligne.quantite) }}</span>
     </template>

@@ -62,15 +62,32 @@ def projets_livres_verrouilles(projets=None):
 
 
 def projets_verrouilles(projets=None):
-    """Ids des projets verrouillés : livrés et non débloqués, ou bloqués à la main."""
-    return projets_livres_verrouilles(projets) | projets_bloques(projets)
+    """Ids des projets verrouillés : livrés et non débloqués (le blocage à la main se vérifie par description)."""
+    return projets_livres_verrouilles(projets)
 
 
-def verifier_descriptions_non_bloquees(descriptions):
-    """Lève une erreur claire si une description est bloquée à la main."""
+def bloque_pour(objet, employe):
+    """Bloqué(e) à la main pour cette personne ? La personne qui a bloqué garde la main."""
+    return bool(objet is not None and objet.bloque and (employe is None or objet.bloque_par_id != employe.pk))
+
+
+def _message_bloque(objet):
+    par = f' par {objet.bloque_par.identifiant}' if objet.bloque_par_id else ''
+    return MESSAGE_BLOQUE.format(nom=objet.nom).replace('est bloqué(e)', f'est bloqué(e){par}', 1)
+
+
+def verifier_descriptions_non_bloquees(descriptions, employe=None):
+    """Lève une erreur claire si une description est bloquée à la main (sauf pour la personne qui l'a bloquée)."""
     for d in descriptions:
-        if d is not None and d.bloque:
-            raise serializers.ValidationError({'detail': MESSAGE_BLOQUE.format(nom=d.nom)})
+        if bloque_pour(d, employe):
+            raise serializers.ValidationError({'detail': _message_bloque(d)})
+
+
+def verifier_projets_non_bloques(projets, employe=None):
+    """Pointages sans description, rattachés au projet : le blocage du projet s'applique."""
+    for p in projets:
+        if bloque_pour(p, employe):
+            raise serializers.ValidationError({'detail': _message_bloque(p)})
 
 
 def est_verrouille(projet):
@@ -80,11 +97,8 @@ def est_verrouille(projet):
 def verifier_non_verrouille(projets):
     """Lève une erreur claire si l'un des projets est verrouillé."""
     projets = [p for p in projets if p is not None]
-    bloques = projets_bloques(projets)
     livres = projets_livres_verrouilles(projets)
     for p in projets:
-        if p.pk in bloques:
-            raise serializers.ValidationError({'detail': MESSAGE_BLOQUE.format(nom=p.nom)})
         if p.pk in livres:
             raise serializers.ValidationError({'detail': MESSAGE.format(nom=p.nom)})
 

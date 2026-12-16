@@ -263,11 +263,12 @@ class ProjetSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer):
     lineaire_total = serializers.SerializerMethodField()
     report_dt = serializers.BooleanField(source='affaire.report_dt', read_only=True)
 
+    bloque_par_nom = serializers.CharField(source='bloque_par.identifiant', read_only=True, default=None)
     class Meta:
         model = Projet
         fields = ['id', 'numero', 'affaire', 'prestation', 'prestation_nom', 'nom', 'quantite', 'unite',
                   'rendement', 'rendement_valeur', 'date_livraison_initiale', 'date_livraison', 'temps', 'temps_tache', 'statut', 'nb_descriptions',
-                  'report_dt', 'surface_m2', 'lineaire_total', 'bloque', 'cree_par_details', 'cree_le']
+                  'report_dt', 'surface_m2', 'lineaire_total', 'bloque', 'bloque_par_nom', 'cree_par_details', 'cree_le']
         # La quantité est la somme des quantités des descriptions : jamais saisie directement ;
         # « bloque » se change par l'action bloquer (autorisation « Marchés > Blocage »)
         read_only_fields = ['numero', 'quantite', 'bloque']
@@ -310,10 +311,11 @@ class DescriptionSerializer(SuiviMixin, AuteurMixin, serializers.ModelSerializer
     quantite_lineaire = DecimalArrondi(required=False, allow_null=True)
     report_dt = serializers.BooleanField(source='projet.affaire.report_dt', read_only=True)
 
+    bloque_par_nom = serializers.CharField(source='bloque_par.identifiant', read_only=True, default=None)
     class Meta:
         model = Description
         fields = ['id', 'numero', 'projet', 'nom', 'quantite', 'quantite_lineaire', 'report_dt', 'unite', 'temps', 'statut',
-                  'bloque', 'cree_par_details', 'cree_le']
+                  'bloque', 'bloque_par_nom', 'cree_par_details', 'cree_le']
         read_only_fields = ['numero', 'bloque']
 
     def get_statut(self, obj):

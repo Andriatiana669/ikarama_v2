@@ -130,9 +130,13 @@ chacun ne voit que lui-même : voir l'équipe demande un rôle (module « Rendem
 
 ## Bloquer un projet / une commune ou une description
 
-Dans Marchés > Ajouter un marché, le cadenas (autorisation « Marchés > Blocage ») **bloque** ou **débloque**, sans motif,
-un projet / une commune (toutes ses descriptions) ou une seule description. Comme pour un projet livré : plus de
-pointage (ni ajout, ni modification, ni suppression) et ses lignes de feuille passent en lecture seule. Dans Mon temps,
+Le cadenas (autorisation « Marchés > Blocage ») **bloque** ou **débloque**, sans motif :
+- dans Marchés > Ajouter un marché, un **projet / une commune** (toutes ses descriptions, y compris celles ajoutées
+  ensuite) ou une **description** ; on peut débloquer certaines descriptions d'un projet bloqué ;
+- dans une **feuille**, la description d'une ligne (cadenas à droite de la ligne), sans passer par le Marché.
+
+Comme pour un projet livré : plus de pointage (ni ajout, ni modification, ni suppression) et les lignes de feuille
+passent en lecture seule, **sauf pour la personne qui a bloqué**, qui garde la main (« Bloqué par … »). Dans Mon temps,
 les éléments bloqués sont grisés (« Bloqué ») ou masqués, selon le réglage de Paramètres > Livrable. Chaque blocage
 est inscrit dans l'historique du Marché.
 

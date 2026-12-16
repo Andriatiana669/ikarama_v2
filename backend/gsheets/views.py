@@ -228,7 +228,7 @@ class LigneViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, mixins.List
         'feuille': 'feuille_id', 'statut': 'statut_id', 'statut_controle': 'statut_controle_id', 'employe': 'employe_id', 'controleur': 'controleur_id',
         'affaire': 'description__projet__affaire_id',
     }
-    verbes_actions = {'exporter': 'voir', 'suivi': 'voir', 'modele': 'voir', 'importer': 'modifier'}
+    verbes_actions = {'exporter': 'voir', 'suivi': 'voir', 'modele': 'voir', 'importer': 'modifier', 'bloquer': 'voir'}   # bloquer : droit « Marchés > Blocage »
     MAX_SUIVI = 200
 
     # --- Import Excel des données d'une feuille (modèle prérempli avec les lignes actuelles) ---
@@ -354,6 +354,19 @@ class LigneViewSet(ImportExcelMixin, FiltresMixin, ExportExcelMixin, mixins.List
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return 'modification', libelle
+
+    @action(detail=True, methods=['post'])
+    def bloquer(self, request, pk=None):
+        """Bloquer / débloquer la description de cette ligne : {bloque} (autorisation « Marchés > Blocage »)."""
+        from autorisations.droits import verifier
+        from marches.blocage import basculer_blocage
+        ligne = self.get_object()
+        if not ligne.description_id:
+            return Response({'detail': 'Ligne sans description.'}, status=status.HTTP_400_BAD_REQUEST)
+        verifier(request.user, 'marches_blocage', 'modifier', ligne.description.projet.affaire)
+        basculer_blocage(ligne.description, bool(request.data.get('bloque', True)), getattr(request.user, 'employe', None))
+        ligne.refresh_from_db()
+        return Response(self.get_serializer(ligne).data)
 
     def get_queryset(self):
         return (LigneFeuille.objects.filter(feuille__in=feuilles_visibles(self.request.user))

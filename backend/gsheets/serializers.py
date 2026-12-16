@@ -247,6 +247,8 @@ class LigneSerializer(serializers.ModelSerializer):
     verrouille_livre = serializers.SerializerMethodField()
     # Raison du verrou : « bloque » (à la main, Marché) ou « livre » (Paramètres > Livrable)
     motif_verrou = serializers.SerializerMethodField()
+    # Blocage à la main de la description : {bloque, par} (bouton Bloquer / Débloquer sur la ligne)
+    blocage = serializers.SerializerMethodField()
     peut_saisir_controle = serializers.SerializerMethodField()
     colonnes_verrouillees = serializers.SerializerMethodField()
     temps_estimatif = serializers.SerializerMethodField()
@@ -272,7 +274,7 @@ class LigneSerializer(serializers.ModelSerializer):
                   'statut_controle', 'statut_controle_details',
                   'avancement', 'commentaires', 'commentaires_controle', 'commentaires_reprise', 'nb_reprises',
                   'notes', 'notes_saisies',
-                  'peut_modifier', 'verrouille_livre', 'motif_verrou', 'peut_saisir_controle', 'colonnes_verrouillees',
+                  'peut_modifier', 'verrouille_livre', 'motif_verrou', 'blocage', 'peut_saisir_controle', 'colonnes_verrouillees',
                   'temps_estimatif', 'alerte_temps', 'temps_estimatif_controle', 'alerte_controle', 'temps_prod', 'date_debut', 'rendement_prod', 'temps_controle', 'temps_reprise',
                   'rendement_total', 'note_rendement', 'note_qualite', 'attendu', 'modifie_par_details', 'modifie_le', 'type_membre']
         # Les temps et la date de début viendront du Pointage
@@ -451,12 +453,20 @@ class LigneSerializer(serializers.ModelSerializer):
             self.context['_verrouilles'] = projets_verrouilles()
         if not obj.description_id:
             return False
-        return obj.description.projet_id in self.context['_verrouilles'] or obj.description.bloque
+        from marches.livrable import bloque_pour
+        moi = getattr(getattr(self.context.get('request'), 'user', None), 'employe', None)
+        return obj.description.projet_id in self.context['_verrouilles'] or bloque_pour(obj.description, moi)
+
+    def get_blocage(self, obj):
+        d = obj.description if obj.description_id else None
+        if d is None:
+            return None
+        return {'bloque': d.bloque, 'par': d.bloque_par.identifiant if d.bloque_par_id else None}
 
     def get_motif_verrou(self, obj):
         if not self.get_verrouille_livre(obj):
             return None
-        return 'bloque' if obj.description.bloque or obj.description.projet.bloque else 'livre'
+        return 'livre' if obj.description.projet_id in self.context['_verrouilles'] else 'bloque'
 
     def get_peut_modifier(self, obj):
         """Employé, Statut, Avancement, Commentaires, Contrôleur, Employé reprise : responsables et membres."""
@@ -471,10 +481,10 @@ class LigneSerializer(serializers.ModelSerializer):
     def validate(self, donnees):
         ligne = self.instance
         if self.get_verrouille_livre(ligne):
-            from marches.livrable import MESSAGE, MESSAGE_BLOQUE
+            from marches.livrable import MESSAGE, _message_bloque
             d = ligne.description
-            if d.bloque or d.projet.bloque:
-                raise serializers.ValidationError(MESSAGE_BLOQUE.format(nom=d.nom if d.bloque else d.projet.nom))
+            if self.get_motif_verrou(ligne) == 'bloque':
+                raise serializers.ValidationError(_message_bloque(d))
             raise serializers.ValidationError(MESSAGE.format(nom=d.projet.nom))
         if not self.get_peut_modifier(ligne):
             raise serializers.ValidationError("Vous ne pouvez pas modifier cette ligne.")

@@ -7,6 +7,8 @@
   quelqu'un d'autre est en train de modifier est entourée de rouge avec son nom.
 -->
 <script setup lang="ts">
+import { useAuthStore } from '@/store/auth'
+import apiClient from '@/api/client'
 import { useTypeMembre } from '@/composables/useTypeMembre'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -183,6 +185,21 @@ const resumeAffaires = computed(() => {
 // Historique (chargé seulement à l'ouverture)
 const historiqueOuvert = ref(false)
 const historiqueLigne = ref<{ id: number; numero: number; description: string } | null>(null)
+const auth = useAuthStore()
+// Blocage à la main de la description de la ligne : la personne qui a bloqué garde la main
+const blocageDe = (ligne: LigneFeuille) => (ligne as { blocage?: { bloque: boolean; par: string | null } | null }).blocage ?? null
+async function basculerBlocageLigne(ligne: LigneFeuille) {
+  const etat = blocageDe(ligne)
+  if (!etat) return
+  try {
+    await apiClient.post(`/gsheets/lignes/${ligne.id}/bloquer/`, { bloque: !etat.bloque })
+    toast.succes(etat.bloque ? 'Description débloquée' : 'Description bloquée')
+    tableau.value?.recharger()
+  } catch (e) {
+    toast.erreur(e)
+  }
+}
+
 function ouvrirHistorique(ligne: LigneFeuille | null = null) {
   historiqueLigne.value = ligne ? { id: ligne.id, numero: ligne.numero, description: ligne.marche.description } : null
   historiqueOuvert.value = true
@@ -345,7 +362,7 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
           <span class="numero">
             {{ ligne.numero }}
             <i v-if="ligne.verrouille_livre" class="bi bi-lock-fill cadenas-livre"
-              :title="(ligne as { motif_verrou?: string }).motif_verrou === 'bloque' ? 'Bloquée à la main : ligne verrouillée (Marchés > Ajouter un marché)' : 'Projet livré : ligne verrouillée (Paramètres > Livrable)'"
+              :title="(ligne as { motif_verrou?: string }).motif_verrou === 'bloque' ? `Bloquée par ${blocageDe(ligne)?.par ?? '—'} : ligne verrouillée` : 'Projet livré : ligne verrouillée (Paramètres > Livrable)'"
               aria-label="Projet livré : ligne verrouillée" />
             <span v-for="p in suivi.occupantsLigne(ligne.id)" :key="p.employe.id" class="present" :title="`${p.employe.identifiant} modifie cette ligne`">
               <UiAvatar :nom="p.employe.nom_affiche" :matricule="p.employe.code_barre" />
@@ -467,6 +484,10 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
           <span v-else class="texte-doux">—</span>
         </template>
         <template #actions-ligne="{ ligne }">
+          <!-- Bloquer / débloquer la description de la ligne (autorisation « Marchés > Blocage ») -->
+          <UiBouton v-if="auth.peut('modifier', 'marches_blocage') && blocageDe(ligne)" variante="fantome" petit icone-seule
+            :icone="blocageDe(ligne)!.bloque ? 'lock-fill' : 'unlock'" :class="{ 'bouton-bloque': blocageDe(ligne)!.bloque }"
+            @click.stop="basculerBlocageLigne(ligne)">{{ blocageDe(ligne)!.bloque ? `Débloquer (bloquée par ${blocageDe(ligne)!.par ?? '—'})` : 'Bloquer cette description' }}</UiBouton>
           <UiBouton variante="fantome" icone="clock-history" petit icone-seule @click="ouvrirHistorique(ligne)">Historique de la ligne</UiBouton>
         </template>
       </TableauDonnees>
@@ -491,6 +512,7 @@ const classeNote = (v: string | null) => (v === null ? '' : Number(v) >= 4 ? 'bo
 </template>
 
 <style scoped>
+.bouton-bloque { color: var(--rouge); }
 .temps-estimatif-controle { display: inline-block; padding: 1px 6px; border-radius: 4px; }
 .type-membre { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--taille-xs); font-weight: 700; white-space: nowrap; }
 .cadenas-livre { margin-left: 2px; color: var(--marine); font-size: 0.75rem; }

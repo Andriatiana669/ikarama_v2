@@ -1059,11 +1059,12 @@ class LigneDepuisPointageTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
 class BlocageManuelTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
     def test_bloquer_projet_et_description(self):
         from gsheets.models import LigneFeuille
-        from marches.models import HistoriqueMarche, ParametresLivrable
+        from marches.models import Description, HistoriqueMarche, ParametresLivrable
         self.creer()
         production = Tache.objects.create(nom='Saisie', type='PRODUCTION')
         lundi = date.today() - timedelta(days=date.today().weekday() + 7)
-        pointer = lambda d, debut='08:00', fin='09:00': self.client.post('/api/pointages/', {
+        membre = self.client_de('PR2')   # un autre membre : celui qui bloque garde la main
+        pointer = lambda d, debut='08:00', fin='09:00', client=None: (client or membre).post('/api/pointages/', {
             'date': lundi.isoformat(), 'heure_debut': debut, 'heure_fin': fin, 'descriptions': [d.id], 'tache': production.id}, format='json')
         self.assertEqual(pointer(self.d1).status_code, 201)
         # Sans l'autorisation « Marchés > Blocage » : refusé
@@ -1074,7 +1075,7 @@ class BlocageManuelTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertEqual(reponse.status_code, 400)
         self.assertIn('bloqué', str(reponse.data))
         ligne = LigneFeuille.objects.get(description=self.d1)
-        reponse = self.client.patch(f'/api/gsheets/lignes/{ligne.id}/', {'avancement': 50}, format='json')
+        reponse = membre.patch(f'/api/gsheets/lignes/{ligne.id}/', {'avancement': 50}, format='json')
         self.assertEqual(reponse.status_code, 400)
         self.assertTrue(any(c['champ'] == 'bloque' and c['nouveau'] == 'Oui'
                             for h in HistoriqueMarche.objects.filter(type_objet='DESCRIPTION', objet_id=self.d1.id) for c in h.changements))
@@ -1082,14 +1083,54 @@ class BlocageManuelTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertEqual(pointer(self.d2, '10:00', '11:00').status_code, 201)
         # Mon temps : grisée par défaut, masquée si le réglage est coupé
         def descriptions():
-            arbre = self.client.get('/api/pointages/arborescence/', {'affaire': self.affaire.id}).data
+            arbre = membre.get('/api/pointages/arborescence/', {'affaire': self.affaire.id}).data
             return {d['nom']: d['bloque'] for pr in arbre['prestations'] for p in pr['projets'] for d in p['descriptions']}
         self.assertEqual(descriptions()[self.d1.nom], True)
         ParametresLivrable.objects.update_or_create(pk=1, defaults={'afficher_bloques_dans_pointage': False})
         self.assertNotIn(self.d1.nom, descriptions())
-        # Projet bloqué : tout le projet ; débloquer rend le pointage possible
+        # Projet bloqué : toutes ses descriptions (celui qui a bloqué garde la main, voir BlocageAffineTests)
         self.client.post(f'/api/marches/descriptions/{self.d1.id}/bloquer/', {'bloque': False}, format='json')
         self.client.post(f'/api/marches/projets/{self.projet.id}/bloquer/', {'bloque': True}, format='json')
-        self.assertEqual(pointer(self.d2, '11:00', '12:00').status_code, 400)
+        self.assertTrue(Description.objects.get(pk=self.d2.pk).bloque)
         self.client.post(f'/api/marches/projets/{self.projet.id}/bloquer/', {'bloque': False}, format='json')
         self.assertEqual(pointer(self.d2, '11:00', '12:00').status_code, 201)
+
+
+
+class BlocageAffineTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_cascade_exception_et_feuille(self):
+        """Projet bloqué -> descriptions bloquées, débloquables une à une ; qui a bloqué garde la main ; depuis la feuille."""
+        from gsheets.models import LigneFeuille
+        from marches.models import Description
+        self.creer()
+        production = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        lundi = date.today() - timedelta(days=date.today().weekday() + 7)
+        def pointer(client, d, debut, fin):
+            return client.post('/api/pointages/', {'date': lundi.isoformat(), 'heure_debut': debut, 'heure_fin': fin,
+                                                   'descriptions': [d.id], 'tache': production.id}, format='json')
+        membre = self.client_de('PR2')
+        # Le responsable (moi) bloque le projet : toutes les descriptions sont bloquées
+        self.client.post(f'/api/marches/projets/{self.projet.id}/bloquer/', {'bloque': True}, format='json')
+        self.assertEqual(set(Description.objects.filter(projet=self.projet).values_list('bloque', flat=True)), {True})
+        nouvelle = Description.objects.create(projet=self.projet, nom='Nouvelle', quantite=5)
+        self.assertTrue(nouvelle.bloque)                                             # née bloquée
+        # Le membre ne peut plus pointer ; moi (qui ai bloqué) si
+        self.assertEqual(pointer(membre, self.d1, '08:00', '09:00').status_code, 400)
+        r = pointer(self.client, self.d1, '08:00', '09:00')
+        self.assertEqual(r.status_code, 201, r.data)
+        # Ligne : verrouillée pour le membre, modifiable pour moi
+        ligne = LigneFeuille.objects.get(description=self.d1)
+        self.assertEqual(self.client.patch(f'/api/gsheets/lignes/{ligne.id}/', {'avancement': 30}, format='json').status_code, 200)
+        self.assertEqual(membre.patch(f'/api/gsheets/lignes/{ligne.id}/', {'avancement': 40}, format='json').status_code, 400)
+        # Débloquer une seule description depuis sa ligne de feuille : le membre peut y pointer ; l'autre reste bloquée
+        ligne2 = LigneFeuille.objects.get(description=self.d2)
+        reponse = self.client.post(f'/api/gsheets/lignes/{ligne2.id}/bloquer/', {'bloque': False}, format='json')
+        self.assertEqual((reponse.status_code, reponse.data['blocage']['bloque']), (200, False))
+        r = pointer(membre, self.d2, '09:00', '10:00')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertTrue(Description.objects.get(pk=self.d1.pk).bloque)
+        # Sans l'autorisation « Marchés > Blocage » : pas de blocage depuis la feuille
+        self.assertEqual(membre.post(f'/api/gsheets/lignes/{ligne.id}/bloquer/', {'bloque': True}, format='json').status_code, 403)
+        # Débloquer le projet : toutes les descriptions
+        self.client.post(f'/api/marches/projets/{self.projet.id}/bloquer/', {'bloque': False}, format='json')
+        self.assertEqual(set(Description.objects.filter(projet=self.projet).values_list('bloque', flat=True)), {False})

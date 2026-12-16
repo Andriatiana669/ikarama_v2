@@ -393,10 +393,10 @@ class ProjetViewSet(EcritureSurAffaireMixin, BaseMarche):
     def bloquer(self, request, pk=None):
         """Bloquer / débloquer à la main, sans motif : {bloque: true|false} (autorisation « Marchés > Blocage »)."""
         from autorisations.droits import verifier
+        from .blocage import basculer_blocage
         objet = self.get_object()
         verifier(request.user, 'marches_blocage', 'modifier', self.affaire_de(objet))
-        objet.bloque = bool(request.data.get('bloque', True))
-        objet.save(update_fields=['bloque'])   # historique du Marché : « Bloqué(e) : Non -> Oui »
+        basculer_blocage(objet, bool(request.data.get('bloque', True)), getattr(request.user, 'employe', None))
         return Response(self.get_serializer(objet).data)
 
     def affaire_de(self, objet):
@@ -450,10 +450,10 @@ class DescriptionViewSet(EcritureSurAffaireMixin, BaseMarche):
     def bloquer(self, request, pk=None):
         """Bloquer / débloquer à la main, sans motif : {bloque: true|false} (autorisation « Marchés > Blocage »)."""
         from autorisations.droits import verifier
+        from .blocage import basculer_blocage
         objet = self.get_object()
         verifier(request.user, 'marches_blocage', 'modifier', self.affaire_de(objet))
-        objet.bloque = bool(request.data.get('bloque', True))
-        objet.save(update_fields=['bloque'])   # historique du Marché : « Bloqué(e) : Non -> Oui »
+        basculer_blocage(objet, bool(request.data.get('bloque', True)), getattr(request.user, 'employe', None))
         return Response(self.get_serializer(objet).data)
 
     def affaire_de(self, objet):

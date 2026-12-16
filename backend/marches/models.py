@@ -245,8 +245,10 @@ class Projet(Ordonnable, Horodatage):
 
     # Paramètres > Livrable : un projet entièrement livré est verrouillé ; débloqué ici par exception
     livrable_debloque = models.BooleanField('débloqué (livrable)', default=False)
-    # Marchés > Ajouter un marché : bloqué à la main (comme « Livré » : plus de pointage ni de saisie dans ses lignes)
+    # Marchés > Ajouter un marché : bloqué à la main. Bloquer le projet bloque toutes ses descriptions (on peut ensuite
+    # en débloquer certaines) ; le blocage du projet seul vaut pour les pointages sans description.
     bloque = models.BooleanField('bloqué', default=False)
+    bloque_par = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')   # garde la main
 
     class Meta:
         ordering = ['ordre', 'id']
@@ -290,8 +292,10 @@ class Description(Ordonnable, Horodatage):
 
     # Report DT : quantité linéaire (ML), saisie ; la Quantité en est calculée
     quantite_lineaire = models.DecimalField('quantité linéaire (ML)', max_digits=14, decimal_places=2, null=True, blank=True)
-    # Bloquée à la main (Marchés > Ajouter un marché) : plus de pointage ni de saisie dans sa ligne de feuille
+    # Bloquée à la main (Marché ou feuille) : plus de pointage ni de saisie dans sa ligne de feuille, sauf pour la
+    # personne qui a bloqué (bloque_par)
     bloque = models.BooleanField('bloquée', default=False)
+    bloque_par = models.ForeignKey(Employe, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
     class Meta:
         ordering = ['ordre', 'id']
@@ -313,6 +317,10 @@ class Description(Ordonnable, Horodatage):
         if self._state.adding and not self.numero:
             dernier = Description.objects.filter(projet_id=self.projet_id).aggregate(m=models.Max('numero'))['m']
             self.numero = (dernier or 0) + 1
+        if self._state.adding and self.projet_id and not self.bloque:
+            etat = Projet.objects.filter(pk=self.projet_id).values('bloque', 'bloque_par_id').first()   # état réel du projet
+            if etat and etat['bloque']:
+                self.bloque, self.bloque_par_id = True, etat['bloque_par_id']   # projet bloqué : la nouvelle description aussi
         self.full_clean()
         super().save(*args, **kwargs)
         self.projet.recalculer_quantite()
