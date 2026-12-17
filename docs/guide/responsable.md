@@ -228,6 +228,16 @@ moyenne** sur le projet (bon, moyen, faible). Les messages et les seuils se règ
 livraison** ; un message est tiré au hasard dans la catégorie. Un clic sur la notification « 🎉 … est livré ! » rouvre
 la fenêtre à tout moment.
 
+## Rendement > Commune
+
+Le rendement de chaque **projet / commune** comparé à **son** Rendement Objectif (choisi, ou calculé d'après la
+quantité pour une prestation « À intervalle ») : **somme des quantités de ses descriptions travaillées ÷ somme de leur
+temps × heures par jour** (rapport global : les grosses descriptions pèsent plus ; difficulté prise en compte). Le
+graphique montre une barre par commune avec son objectif en pointillé ; le tableau détaille quantité, temps,
+rendement, objectif et **rentabilité** (rendement ÷ objectif ; vert à 100 % et plus, orange de 80 à 100 %, rouge en
+dessous), triable par rentabilité ou par nom. Mêmes filtres réactifs et mêmes tableaux que Globale ; export Excel.
+Seules les descriptions qui ont du temps comptent dans le rendement.
+
 ## Rendement > Notes : Employés et Contrôleurs
 
 La bascule **Employés / Contrôleurs** en haut de Rendement > Notes affiche les notes des Contrôleurs (lignes où la

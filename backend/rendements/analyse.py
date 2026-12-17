@@ -644,6 +644,57 @@ def globale(user, parametres):
 # ======================================================================
 # Onglet « Evolution » : deux courbes de rendement par date pointée
 # ======================================================================
+def communes(user, parametres):
+    """
+    Rendement > Commune : comme Globale (mêmes tableaux), plus le rendement de chaque Projet / Commune comparé à son
+    Rendement Objectif (choisi, ou calculé d'après la quantité pour une prestation « À intervalle ») :
+        rendement = Σ quantités de ses descriptions travaillées (× difficulté) ÷ Σ leur temps × heures par jour
+    (rapport global : les grosses descriptions pèsent plus) ; rentabilité = rendement ÷ objectif. Temps : même source
+    et mêmes tâches / employés cochés que Globale. Les descriptions sans temps ne comptent pas dans le rendement.
+    """
+    donnees = globale(user, parametres)
+    h = ParametresRendement.actuels().heures_par_jour
+    projets = projets_selectionnes(user, parametres)
+    projet_de = {p.id: p for p in projets}
+    lignes, _ = lignes_selection(projet_de, parametres)
+    descriptions = {l.description_id: l.description for l in lignes}
+    coef_difficulte = coefficients_difficulte(descriptions)
+    parts = filtrer_taches(temps_pointes(parametres, pk__in=list(descriptions)), ids(parametres.get('taches')))
+    filtre_employes = set(ids(parametres.get('employes')))
+    minutes = defaultdict(int)
+    for part in parts:
+        if not filtre_employes or part.pointage.employe_id in filtre_employes:
+            minutes[part.description_id] += part.minutes_normales + part.minutes_hs
+    par_projet = {}
+    for d_id, d in descriptions.items():
+        projet = projet_de.get(d.projet_id)
+        if projet is None:
+            continue
+        c = par_projet.setdefault(projet.id, {'projet': projet, 'quantite': Decimal(0), 'quantite_ajustee': Decimal(0), 'minutes': 0,
+                                              'nb_descriptions': 0, 'nb_travaillees': 0})
+        c['nb_descriptions'] += 1
+        if minutes.get(d_id):
+            q = d.quantite or Decimal(0)
+            c['quantite'] += q
+            c['quantite_ajustee'] += q * coef_difficulte[d_id]
+            c['minutes'] += minutes[d_id]
+            c['nb_travaillees'] += 1
+    resultat = []
+    for c in par_projet.values():
+        p = c['projet']
+        valeur = rendement(c['quantite_ajustee'], c['minutes'], h) if c['minutes'] else None
+        objectif = float(p.rendement_objectif) if p.rendement_objectif else None
+        resultat.append({
+            'id': p.id, 'projet': p.nom, 'affaire': p.affaire.nom, 'num_affaire': p.affaire.num_affaire, 'prestation': p.prestation.nom,
+            'unite': p.prestation.unite, 'quantite': round(float(c['quantite']), 2), 'heures': round(c['minutes'] / 60, 2),
+            'rendement': valeur, 'objectif': objectif,
+            'rentabilite': round(valeur / objectif, 3) if valeur is not None and objectif else None,
+            'nb_descriptions': c['nb_descriptions'], 'nb_travaillees': c['nb_travaillees'],
+        })
+    resultat.sort(key=lambda x: (x['affaire'], x['projet']))
+    return {**donnees, 'communes': resultat}
+
+
 def evolution(user, parametres):
     """
     Comme Globale (sans projets / communes), plus deux courbes définies dans Paramètres > Graphiques.

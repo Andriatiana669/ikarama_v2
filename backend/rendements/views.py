@@ -115,6 +115,32 @@ class ExportGlobaleView(APIView):
         return reponse_excel('Rendement globale', colonnes, lignes)
 
 
+class CommuneView(APIView):
+    """Rendement > Commune : rendement de chaque Projet / Commune comparé à son Rendement Objectif (+ tableaux de Globale)."""
+    module = 'rendements'
+
+    def get(self, request):
+        from .analyse import avec_types_membre, communes
+        return Response(avec_types_membre(request.user, request.query_params, communes(request.user, request.query_params)))
+
+
+class ExportCommuneView(APIView):
+    module = 'rendements'
+
+    def get(self, request):
+        from ikarama.vues import reponse_excel
+
+        from .analyse import communes
+        donnees = communes(request.user, request.query_params)
+        colonnes = [{'cle': c, 'libelle': l, 'nombre': n} for c, l, n in (
+            ('num_affaire', 'Num affaire', False), ('affaire', 'Affaire', False), ('prestation', 'Prestation', False),
+            ('projet', 'Projet / Commune', False), ('quantite', 'Quantité', True), ('unite', 'Unité', False),
+            ('heures', 'Temps (h)', True), ('rendement', 'Rendement / j', True), ('objectif', 'Rendement Objectif / j', True),
+            ('rentabilite', 'Rentabilité', True))]
+        lignes = [{**c, 'rendement': round(c['rendement'], 2) if c['rendement'] is not None else None} for c in donnees['communes']]
+        return reponse_excel('Rendement par commune', colonnes, lignes)
+
+
 class EvolutionView(APIView):
     """Rendement > Evolution : deux courbes de rendement par date pointée (+ tableaux de Globale)."""
     module = 'rendements'

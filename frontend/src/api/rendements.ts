@@ -122,6 +122,22 @@ export const globaleRendementApi = {
 }
 
 // ------------------------------------------------------------------
+// Rendement > Commune : rendement de chaque Projet / Commune comparé à son Rendement Objectif (+ tableaux de Globale)
+export interface CommuneRendement {
+  id: number; projet: string; affaire: string; num_affaire: string; prestation: string; unite: string
+  quantite: number; heures: number; rendement: number | null; objectif: number | null; rentabilite: number | null
+  nb_descriptions: number; nb_travaillees: number
+}
+export interface DonneesCommune extends DonneesGlobale { communes: CommuneRendement[] }
+export const communeRendementApi = {
+  charger: async (f: Record<string, string>): Promise<DonneesCommune> => (await apiClient.get('/rendements/commune/', { params: f })).data,
+  exporter: async (f: Record<string, string>): Promise<void> => {
+    const { data } = await apiClient.get('/rendements/commune/exporter/', { params: f, responseType: 'blob' })
+    telecharger(data, 'Rendement_commune.xlsx')
+  },
+}
+
+// ------------------------------------------------------------------
 // Rendement > Evolution et Paramètres > Graphiques
 // ------------------------------------------------------------------
 export interface CourbeEvolution {

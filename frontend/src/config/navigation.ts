@@ -60,6 +60,7 @@ export const NAVIGATION: EntreeMenu[] = [
       { libelle: 'Analyse', icone: 'search', route: '/rendement/analyse' },
       { libelle: 'Réel vs Objectif', icone: 'bullseye', route: '/rendement/reel-objectif' },
       { libelle: 'Evaluation Employé', icone: 'person-check', route: '/rendement/evaluation-employe' },
+      { libelle: 'Commune', icone: 'geo-alt', route: '/rendement/commune' },
       { libelle: 'Notes', icone: 'award', route: '/rendement/notes', module: 'rendement_notes' },
     ],
   },

@@ -3,7 +3,7 @@ from django.urls import path
 
 from .notes import DetailNotesView, ExportNotesView, NotesView, ResumeNotesView
 
-from .views import (AnalyseView, EvolutionView, ExportEvolutionView, ExportGlobaleView, GlobaleView,
+from .views import (AnalyseView, CommuneView, EvolutionView, ExportCommuneView, ExportEvolutionView, ExportGlobaleView, GlobaleView,
                     ParametresGraphiquesView, ReelObjectifView, ExportReelObjectifView, EvaluationView, ExportEvaluationView, AnalyseEmployesView, ExportAnalyseEmployesView, ExportAnalyseView, OptionsAnalyseView, ParametresView, ReinitialiserParametresView)
 
 urlpatterns = [
@@ -18,6 +18,8 @@ urlpatterns = [
     path('notes/detail/', DetailNotesView.as_view(), name='rendement-notes-detail'),
     path('notes/exporter/', ExportNotesView.as_view(), name='rendement-notes-exporter'),
     path('globale/exporter/', ExportGlobaleView.as_view(), name='rendement-globale-exporter'),
+    path('commune/', CommuneView.as_view(), name='rendement-commune'),
+    path('commune/exporter/', ExportCommuneView.as_view(), name='rendement-commune-exporter'),
     path('evolution/', EvolutionView.as_view(), name='rendement-evolution'),
     path('evolution/exporter/', ExportEvolutionView.as_view(), name='rendement-evolution-exporter'),
     path('graphiques/', ParametresGraphiquesView.as_view(), name='parametres-graphiques'),

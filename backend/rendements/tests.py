@@ -100,3 +100,42 @@ class RendementTotalTests(TestCase):
         self.assertEqual(rendement_total(1000, 6, 2, 2, p), Decimal('800'))           # 1000 ÷ 10 × 8
         p.total_avec_controle, p.total_avec_reprise = False, False
         self.assertEqual(rendement_total(1200, 6, 2, 2, p), Decimal('1600'))          # 1200 ÷ 6 × 8
+
+
+class CommuneTests(TestCase):
+    def test_rendement_par_commune(self):
+        """Rapport global : (600 + 100) ÷ (4 h + 2 h) × 8 = 933,33 ; objectif 2 000 -> rentabilité 0,467 ; sans temps : non compté."""
+        from datetime import date, time
+
+        from django.contrib.auth import get_user_model
+
+        from gsheets.models import Feuille, LigneFeuille, PerimetreFeuille
+        from gsheets.services import synchroniser
+        from marches.models import Affaire, AffairePrestation, Description, Prestation, Projet, RendementObjectif, Tache
+        from pointages.models import PartPointage, Pointage
+        from rendements.analyse import communes
+        from utilisateurs.models import Employe
+        admin = get_user_model().objects.create(username='admin_c', is_staff=True, is_superuser=True)
+        employe = Employe.objects.create(code_barre='PR60', nom='E', prenom='E')
+        prestation = Prestation.objects.create(nom='Saisie', unite='fiches')
+        affaire = Affaire.objects.create(nom='Affaire')
+        AffairePrestation.objects.create(affaire=affaire, prestation=prestation)
+        projet = Projet.objects.create(affaire=affaire, prestation=prestation, nom='Commune 1', numero=1,
+                                       rendement=RendementObjectif.objects.create(prestation=prestation, valeur=2000))
+        d1 = Description.objects.create(projet=projet, nom='A', quantite=600)
+        d2 = Description.objects.create(projet=projet, nom='B', quantite=100)
+        Description.objects.create(projet=projet, nom='C (pas travaillée)', quantite=5000)
+        feuille = Feuille.objects.create(nom='F', utiliser_criteres=False)
+        PerimetreFeuille.objects.create(feuille=feuille, affaire=affaire, prestation=prestation)
+        synchroniser(feuille)
+        LigneFeuille.objects.update(employe=employe, date_debut=date(2026, 11, 2))
+        tache = Tache.objects.create(nom='Saisie', type='PRODUCTION')
+        for d, debut, fin in ((d1, 8, 12), (d2, 13, 15)):
+            p = Pointage.objects.create(employe=employe, date=date(2026, 11, 2), heure_debut=time(debut), heure_fin=time(fin), tache=tache,
+                                        minutes_normales=(fin - debut) * 60)
+            PartPointage.objects.create(pointage=p, description=d, minutes_normales=(fin - debut) * 60, part=1)
+        commune = communes(admin, {})['communes'][0]
+        self.assertEqual((commune['projet'], commune['quantite'], commune['heures']), ('Commune 1', 700.0, 6.0))
+        self.assertAlmostEqual(commune['rendement'], 933.33, places=2)
+        self.assertEqual((commune['objectif'], commune['rentabilite'], commune['nb_descriptions'], commune['nb_travaillees']),
+                         (2000.0, 0.467, 3, 2))

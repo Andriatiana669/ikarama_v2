@@ -202,6 +202,11 @@ const routes: RouteRecordRaw[] = [
     meta: { titre: 'Notes', section: 'Rendement', module: 'rendement_notes' },
   },
   {
+    path: '/rendement/commune',
+    component: () => import('@/views/rendement/Commune.vue'),
+    meta: { titre: 'Commune', section: 'Rendement', module: 'rendements' },
+  },
+  {
     path: '/rendement/globale',
     component: () => import('@/views/rendement/Globale.vue'),
     meta: { titre: 'Globale', section: 'Rendement', module: 'rendements' },
