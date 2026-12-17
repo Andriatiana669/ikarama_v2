@@ -67,10 +67,10 @@ const colonnes = computed<Colonne[]>(() => [
   { cle: 'statut', libelle: 'Statut' },
 ])
 
-const NIVEAUX_DIFFICULTE = ['Très difficile', 'Difficile', 'Normale', 'Facile', 'Très facile']
+const NIVEAUX_DIFFICULTE = ['Très facile', 'Facile', 'Normale', 'Difficile', 'Très difficile']   // 1 … 5
 const champs = computed<ChampFormulaire[]>(() => [
   { cle: 'nom', libelle: 'Description', type: 'texte', requis: true, pleineLargeur: true },
-  // Prestation « Ajuster selon la difficulté » : 1 (très difficile) … 5 (très facile), 3 par défaut
+  // Prestation « Ajuster selon la difficulté » : 1 (très facile) … 5 (très difficile), 3 = normale par défaut
   ...(props.prestation?.ajuster_difficulte ? [{
     cle: 'difficulte', libelle: 'Difficulté', type: 'select' as const, defaut: 3,
     options: NIVEAUX_DIFFICULTE.map((l, i) => ({ valeur: i + 1, libelle: `${i + 1} : ${l}` })),

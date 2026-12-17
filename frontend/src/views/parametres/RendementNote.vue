@@ -84,8 +84,7 @@ const premiere = (cle: string) => {
   const e = erreurs.value[cle]
   return Array.isArray(e) ? (typeof e[0] === 'string' ? e[0] : 'Valeur invalide.') : e
 }
-const coefficientDifficulte = (n: number) =>
-  (1 + (3 - n) * Number(parametres.value?.difficulte_ecart ?? 0.4)).toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+const NIVEAUX_DIFFICULTE = ['Très facile', 'Facile', 'Normale', 'Difficile', 'Très difficile']
 </script>
 
 <template>
@@ -115,14 +114,15 @@ const coefficientDifficulte = (n: number) =>
             </fieldset>
             <fieldset class="temps-total difficulte">
               <legend class="champ-libelle">Difficulté des descriptions (prestations « Ajuster selon la difficulté »)</legend>
-              <label class="ecart">Écart entre deux niveaux
-                <input v-model="parametres.difficulte_ecart" class="saisie" type="number" min="0" max="0.49" step="0.05" aria-label="Écart entre deux niveaux" /></label>
               <table class="coefficients">
-                <thead><tr><th v-for="n in 5" :key="n" scope="col">{{ n }}</th></tr></thead>
-                <tbody><tr><td v-for="n in 5" :key="n">× {{ coefficientDifficulte(n) }}</td></tr></tbody>
+                <thead><tr><th v-for="(l, n) in NIVEAUX_DIFFICULTE" :key="n" scope="col">{{ n + 1 }} · {{ l }}</th></tr></thead>
+                <tbody><tr><td v-for="n in 5" :key="n">
+                  <label class="coefficient">× <input v-if="parametres.coefficients_difficulte" v-model="parametres.coefficients_difficulte[String(n)]" class="saisie"
+                    type="number" min="0.01" step="0.05" :aria-label="`Coefficient de la difficulté ${n}`" /></label>
+                </td></tr></tbody>
               </table>
-              <p class="texte-xs texte-doux">1 : très difficile … 3 : normale (× 1) … 5 : très facile. Rendement total = Quantité × coefficient ÷ temps × heures
-                par jour ; le Rendement prod reste brut. Changer l’écart ne modifie pas les difficultés déjà fixées (chaque description garde son coefficient).</p>
+              <p class="texte-xs texte-doux">Rendement total = Quantité × coefficient ÷ temps × heures par jour ; le Rendement prod reste brut. Chaque description garde
+                le coefficient en vigueur quand sa difficulté a été fixée : modifier un coefficient ne change pas les difficultés déjà fixées.</p>
             </fieldset>
             <UiChamp v-slot="{ id }" libelle="Heures par jour" aide="Les temps sont en heures : le rendement est ramené à une journée." :erreur="premiere('heures_par_jour')">
               <input :id="id" v-model="parametres.heures_par_jour" class="saisie court" inputmode="decimal" />
@@ -212,8 +212,8 @@ const coefficientDifficulte = (n: number) =>
 </template>
 
 <style scoped>
-.difficulte .ecart { display: inline-flex; align-items: center; gap: 8px; font-size: var(--taille-s); }
-.difficulte .ecart .saisie { width: 90px; }
+.coefficient { display: inline-flex; align-items: center; gap: 4px; }
+.coefficient .saisie { width: 76px; text-align: right; }
 .coefficients { border-collapse: collapse; font-size: var(--taille-s); }
 .coefficients th, .coefficients td { padding: 4px 12px; border: 1px solid var(--bordure); text-align: center; }
 .coefficients th { background: var(--surface-douce); }

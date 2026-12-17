@@ -6,7 +6,9 @@ import { computed, ref, watch } from 'vue'
 import type { Colonne } from '@/types'
 
 /** Colonnes ajoutées avant la mémorisation des « colonnes connues » : masquées une fois chez ceux qui avaient un réglage */
-const NOUVELLES_COLONNES = ['type_membre']
+const NOUVELLES_COLONNES = ['type_membre', 'difficulte']
+/** Colonnes devenues « masquées par défaut » après avoir été visibles : masquées UNE fois chez tout le monde */
+const A_MASQUER_UNE_FOIS = ['difficulte']
 
 export function useColonnes(cleStockage: string, colonnes: () => Colonne[]) {
   const cle = `ika_colonnes_${cleStockage}`
@@ -26,6 +28,14 @@ export function useColonnes(cleStockage: string, colonnes: () => Colonne[]) {
     const connues = lire(cleConnues)
     const nouvelles = connues ? parDefaut().filter((c) => !connues.includes(c)) : parDefaut().filter((c) => NOUVELLES_COLONNES.includes(c))
     depart = [...depart, ...nouvelles.filter((c) => !depart.includes(c))]
+  }
+  // Masquer une fois (puis chacun reste libre de la réafficher)
+  const cleUneFois = `${cle}_masquees_une_fois`
+  const dejaMasquees = lire(cleUneFois) ?? []
+  const aMasquer = parDefaut().filter((c) => A_MASQUER_UNE_FOIS.includes(c) && !dejaMasquees.includes(c))
+  if (aMasquer.length) {
+    depart = [...depart, ...aMasquer.filter((c) => !depart.includes(c))]
+    localStorage.setItem(cleUneFois, JSON.stringify([...dejaMasquees, ...aMasquer]))
   }
   const masquees = ref<string[]>(depart)
   const memoriser = () => {

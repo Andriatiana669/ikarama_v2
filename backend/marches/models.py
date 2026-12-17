@@ -57,7 +57,7 @@ class Prestation(Ordonnable, Horodatage):
     quantite_max = models.DecimalField('Quantité max', max_digits=14, decimal_places=2, null=True, blank=True)
     rendement_max = models.DecimalField('Rendement Objectif max', max_digits=12, decimal_places=2, null=True, blank=True)
     # Option « Ajuster selon la difficulté » (combinable avec Normale ou À intervalle) : chaque description a une
-    # difficulté de 1 (très difficile) à 5 (très facile), 3 par défaut ; sa quantité est pondérée par le coefficient
+    # difficulté de 1 (très facile) à 5 (très difficile), 3 par défaut ; sa quantité est pondérée par le coefficient
     # correspondant dans le Rendement total, la Note de rendement et les graphiques du Rendement (pas le Rendement prod)
     ajuster_difficulte = models.BooleanField('ajuster selon la difficulté', default=False)
 
@@ -352,7 +352,7 @@ class Description(Ordonnable, Horodatage):
 
     # Report DT : quantité linéaire (ML), saisie ; la Quantité en est calculée
     quantite_lineaire = models.DecimalField('quantité linéaire (ML)', max_digits=14, decimal_places=2, null=True, blank=True)
-    # Difficulté (prestation « Ajuster selon la difficulté ») : 1 très difficile … 5 très facile ; le coefficient en vigueur
+    # Difficulté (prestation « Ajuster selon la difficulté ») : 1 très facile … 5 très difficile ; le coefficient en vigueur
     # au moment où elle est fixée est MÉMORISÉ (changer l'écart plus tard ne touche pas les difficultés déjà fixées)
     difficulte = models.PositiveSmallIntegerField('difficulté', null=True, blank=True,
                                                   validators=[MinValueValidator(1), MaxValueValidator(5)])
@@ -390,7 +390,7 @@ class Description(Ordonnable, Horodatage):
         if self._state.adding and not self.numero:
             dernier = Description.objects.filter(projet_id=self.projet_id).aggregate(m=models.Max('numero'))['m']
             self.numero = (dernier or 0) + 1
-        # Difficulté : 3 par défaut si la prestation ajuste selon la difficulté ; coefficient figé quand elle change
+        # Difficulté : 3 (normale) par défaut si la prestation ajuste selon la difficulté ; coefficient figé quand elle change
         if self.projet_id and self.difficulte is None and Projet.objects.filter(pk=self.projet_id, prestation__ajuster_difficulte=True).exists():
             self.difficulte = 3
         if self.difficulte is not None:

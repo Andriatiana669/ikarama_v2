@@ -450,8 +450,8 @@ export interface ParametresRendement {
   /** Rendement total = Quantité ÷ (Temps de prod + temps cochés) × heures par jour */
   total_avec_controle?: boolean
   total_avec_reprise?: boolean
-  /** Difficulté : coefficient = 1 + (3 − difficulté) × écart */
-  difficulte_ecart?: string
+  /** Difficulté : coefficient de chaque niveau (1 très facile … 5 très difficile) */
+  coefficients_difficulte?: Record<string, string>
   tranches_reprise: TrancheReprise[]
   modifie_le: string
 }

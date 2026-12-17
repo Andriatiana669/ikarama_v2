@@ -12,16 +12,30 @@ class TrancheSerializer(serializers.Serializer):
 
 
 class ParametresRendementSerializer(serializers.ModelSerializer):
-    def validate_difficulte_ecart(self, valeur):
-        if not 0 <= valeur < Decimal('0.5'):
-            raise serializers.ValidationError('Écart entre 0 et 0,49 (au-delà, la difficulté 5 ne compterait plus rien).')
-        return valeur
+    def validate_coefficients_difficulte(self, valeur):
+        """Les 5 coefficients (1 très facile … 5 très difficile), chacun > 0."""
+        resultat = {}
+        for niveau in '12345':
+            brut = (valeur or {}).get(niveau, (valeur or {}).get(int(niveau)))
+            try:
+                nombre = Decimal(str(brut).replace(',', '.'))
+            except Exception:
+                raise serializers.ValidationError(f'Difficulté {niveau} : un nombre est attendu.')
+            if not Decimal('0') < nombre <= Decimal('99'):
+                raise serializers.ValidationError(f'Difficulté {niveau} : un coefficient supérieur à 0 est attendu.')
+            resultat[niveau] = str(nombre.quantize(Decimal('0.01')))
+        return resultat
+
+    def to_representation(self, instance):
+        donnees = super().to_representation(instance)
+        donnees['coefficients_difficulte'] = {str(k): str(v) for k, v in instance.coefficients().items()}
+        return donnees
 
     tranches_reprise = TrancheSerializer(many=True)
 
     class Meta:
         model = ParametresRendement
-        fields = ['heures_par_jour', 'note_objectif', 'note_max', 'note_critere_min', 'note_critere_max', 'total_avec_controle', 'total_avec_reprise', 'difficulte_ecart',
+        fields = ['heures_par_jour', 'note_objectif', 'note_max', 'note_critere_min', 'note_critere_max', 'total_avec_controle', 'total_avec_reprise', 'coefficients_difficulte',
                   'tranches_reprise', 'modifie_le']
 
     def to_internal_value(self, donnees):

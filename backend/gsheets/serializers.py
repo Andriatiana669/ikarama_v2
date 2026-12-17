@@ -247,8 +247,7 @@ class LigneSerializer(serializers.ModelSerializer):
     verrouille_livre = serializers.SerializerMethodField()
     # Raison du verrou : « bloque » (à la main, Marché) ou « livre » (Paramètres > Livrable)
     motif_verrou = serializers.SerializerMethodField()
-    # Difficulté de la description (prestation « Ajuster selon la difficulté ») : modifiable depuis la ligne
-    difficulte = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=5, write_only=True)
+    # Difficulté de la description (prestation « Ajuster selon la difficulté ») : lecture seule ici (réglée dans le Marché)
     difficulte_details = serializers.SerializerMethodField()
     # Blocage à la main de la description : {bloque, par} (bouton Bloquer / Débloquer sur la ligne)
     blocage = serializers.SerializerMethodField()
@@ -277,7 +276,7 @@ class LigneSerializer(serializers.ModelSerializer):
                   'statut_controle', 'statut_controle_details',
                   'avancement', 'commentaires', 'commentaires_controle', 'commentaires_reprise', 'nb_reprises',
                   'notes', 'notes_saisies',
-                  'peut_modifier', 'verrouille_livre', 'motif_verrou', 'blocage', 'difficulte', 'difficulte_details', 'peut_saisir_controle', 'colonnes_verrouillees',
+                  'peut_modifier', 'verrouille_livre', 'motif_verrou', 'blocage', 'difficulte_details', 'peut_saisir_controle', 'colonnes_verrouillees',
                   'temps_estimatif', 'alerte_temps', 'temps_estimatif_controle', 'alerte_controle', 'temps_prod', 'date_debut', 'rendement_prod', 'temps_controle', 'temps_reprise',
                   'rendement_total', 'note_rendement', 'note_qualite', 'attendu', 'modifie_par_details', 'modifie_le', 'type_membre']
         # Les temps et la date de début viendront du Pointage
@@ -606,22 +605,8 @@ class LigneSerializer(serializers.ModelSerializer):
             donnees['statut'] = statut_complet
         notes = donnees.pop('notes_saisies', None)
         auteur = employe_connecte(self)
-        # Difficulté : portée par la description (coefficient en vigueur mémorisé), tracée dans l'historique de la ligne
-        difficulte = donnees.pop('difficulte', 'absente')
-        changement_difficulte = None
-        if difficulte != 'absente' and ligne.description_id:
-            d = ligne.description
-            if not d.projet.prestation.ajuster_difficulte:
-                raise serializers.ValidationError({'difficulte': 'La prestation de cette ligne n’ajuste pas selon la difficulté.'})
-            if difficulte != d.difficulte:
-                changement_difficulte = (d.difficulte, difficulte)
-                d.difficulte, d.coefficient_difficulte = difficulte, None   # nouveau coefficient en vigueur
-                d.save()
         donnees['modifie_par'] = auteur
         ligne = super().update(ligne, donnees)
-        if changement_difficulte:
-            HistoriqueLigne.objects.create(feuille_id=ligne.feuille_id, ligne=ligne, champ='difficulte', libelle='Difficulté', auteur=auteur,
-                                           ancienne_valeur=str(changement_difficulte[0] or ''), nouvelle_valeur=str(changement_difficulte[1] or ''))
         for critere_id, note in (notes or {}).items():
             NoteCritere.objects.update_or_create(ligne=ligne, critere_id=critere_id, defaults={'note': note})
 

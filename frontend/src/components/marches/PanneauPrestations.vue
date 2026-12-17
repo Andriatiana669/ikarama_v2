@@ -78,7 +78,7 @@ const champs: ChampFormulaire[] = [
     placeholder: '/ jour', aide: 'Une ou plusieurs valeurs : elles seront proposées pour chaque projet.',
     visible: (v) => v.type_rendement !== 'INTERVALLE',
   },
-  { cle: 'ajuster_difficulte', libelle: 'Ajuster selon la difficulté des descriptions (1 : très difficile … 5 : très facile ; 3 par défaut)',
+  { cle: 'ajuster_difficulte', libelle: 'Ajuster selon la difficulté des descriptions (1 : très facile … 5 : très difficile ; 3 = normale par défaut)',
     type: 'case', pleineLargeur: true,
     aide: 'Le Rendement total de chaque ligne compte sa quantité × le coefficient de sa difficulté (Paramètres > Rendement & Note) ; le Rendement prod reste brut.' },
   { cle: 'quantite_min', libelle: 'Quantité min', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
