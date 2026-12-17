@@ -37,11 +37,14 @@ class ParametresRendement(models.Model):
     total_avec_controle = models.BooleanField('Rendement total : compter le Temps de contrôle', default=False)
     total_avec_reprise = models.BooleanField('Rendement total : compter le Temps de reprise', default=True)
     # Difficulté des descriptions (prestations « Ajuster selon la difficulté ») : 1 très facile … 5 très difficile ;
-    # un coefficient réglable par niveau (3 = normale). Ancien réglage (écart), plus utilisé :
+    # un coefficient réglable par niveau (3 = normale), appliqué à la quantité du Rendement prod et du Rendement total
+    # (donc à la Note de rendement). Ancien réglage (écart), plus utilisé :
     difficulte_ecart = models.DecimalField('écart (ancien réglage)', max_digits=3, decimal_places=2, default=Decimal('0.4'))
     coefficients_difficulte = models.JSONField('coefficients de difficulté', default=dict, blank=True)
 
-    COEFFICIENTS_DIFFICULTE_DEFAUT = {'1': '0.2', '2': '0.6', '3': '1', '4': '1.4', '5': '1.8'}
+    # Échelle géométrique (facteur 1,4 par niveau) : un niveau plus difficile se fait 1,4 fois moins vite. Le bon
+    # coefficient d'un niveau = rendement d'une description normale ÷ rendement constaté à ce niveau.
+    COEFFICIENTS_DIFFICULTE_DEFAUT = {'1': '0.51', '2': '0.71', '3': '1', '4': '1.4', '5': '1.96'}
 
     def coefficients(self):
         """{1: Decimal, … 5: Decimal} — les valeurs réglées, sinon celles par défaut."""

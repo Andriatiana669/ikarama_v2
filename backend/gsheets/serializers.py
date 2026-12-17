@@ -295,11 +295,8 @@ class LigneSerializer(serializers.ModelSerializer):
         return obj.description.projet.rendement_objectif if obj.description else obj.instantane.get('rendement_objectif')
 
     def _rendement_total(self, obj):
-        # Prestation « Ajuster selon la difficulté » : quantité × coefficient de la description (le Rendement prod reste brut)
-        quantite = self._quantite(obj)
-        if quantite is not None and obj.description_id:
-            quantite = Decimal(quantite) * obj.description.coefficient_effectif
-        return calculs.rendement_total(quantite, obj.temps_prod, obj.temps_controle, obj.temps_reprise,
+        # Prestation « Ajuster selon la difficulté » : quantité × coefficient de la description (comme le Rendement prod)
+        return calculs.rendement_total(self._quantite_ajustee(obj), obj.temps_prod, obj.temps_controle, obj.temps_reprise,
                                        self._parametres())
 
     # --- Temps Estimatif (Paramètres > Temps Estimatif) -------------------
@@ -345,8 +342,16 @@ class LigneSerializer(serializers.ModelSerializer):
         return niveau_alerte(estimatif_controle(obj.temps_prod, reglages), obj.temps_controle, obj.statut_id, reglages, statut_final)
 
     # Les nombres sont renvoyés en texte (« 133.33 »), comme les autres décimaux de l'API
+    def _quantite_ajustee(self, obj):
+        """Prestation « Ajuster selon la difficulté » : quantité × coefficient de la description (sinon la quantité)."""
+        quantite = self._quantite(obj)
+        if quantite is not None and obj.description_id:
+            quantite = Decimal(quantite) * obj.description.coefficient_effectif
+        return quantite
+
     def get_rendement_prod(self, obj):
-        return texte(calculs.rendement_prod(self._quantite(obj), obj.temps_prod, self._parametres()))
+        # Ajusté selon la difficulté, comme le Rendement total
+        return texte(calculs.rendement_prod(self._quantite_ajustee(obj), obj.temps_prod, self._parametres()))
 
     def get_rendement_total(self, obj):
         return texte(self._rendement_total(obj))

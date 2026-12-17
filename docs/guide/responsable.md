@@ -148,9 +148,12 @@ description a alors une **difficulté** de **1 (très facile) à 5 (très diffic
 dans le Marché (formulaire de la description). Dans les feuilles, la colonne « Difficulté » est masquée par défaut et
 en lecture seule.
 
-Chaque niveau a son **coefficient**, réglable dans Paramètres > Rendement & Note (par défaut : 1 → × 0,2 ; 2 → × 0,6 ;
-3 → × 1 ; 4 → × 1,4 ; 5 → × 1,8). Le **Rendement total** compte la quantité × ce coefficient (le **Rendement prod**
-reste brut), ainsi que la Note de rendement et les graphiques du Rendement (les quantités affichées restent brutes).
+Chaque niveau a son **coefficient**, réglable dans Paramètres > Rendement & Note. Le bon coefficient d'un niveau est
+**le rendement d'une description normale ÷ le rendement constaté à ce niveau** : une personne qui travaille à son rythme
+habituel obtient alors un rendement ajusté proche de l'objectif, quelle que soit la difficulté. Par défaut, échelle
+géométrique (chaque niveau 1,4 fois plus difficile que le précédent) : 1 → × 0,51 ; 2 → × 0,71 ; 3 → × 1 ;
+4 → × 1,4 ; 5 → × 1,96. Le **Rendement prod** et le **Rendement total** comptent la quantité × ce coefficient (donc
+la Note de rendement aussi), ainsi que les graphiques du Rendement (les quantités affichées restent brutes).
 Chaque description **garde le coefficient en vigueur au moment où sa difficulté est fixée** : modifier un coefficient
 plus tard ne change pas les difficultés déjà fixées.
 

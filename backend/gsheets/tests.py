@@ -789,7 +789,7 @@ class TempsEstimatifControleTests(DonneesFeuilleMixin, AuthentifieMixin, TestCas
 
 class DifficulteTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
     def test_difficulte(self):
-        """1 très facile … 5 très difficile ; coefficients réglables un par un et mémorisés ; Rendement total ajusté, prod brut."""
+        """1 très facile … 5 très difficile ; coefficients (géométriques) réglables et mémorisés ; Rendement prod ET total ajustés."""
         from datetime import date, time
         from decimal import Decimal as D
 
@@ -812,13 +812,15 @@ class DifficulteTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.client.patch(f'/api/gsheets/lignes/{ligne.id}/', {'difficulte': 5}, format='json')
         self.d1.refresh_from_db()
         self.assertEqual(self.d1.difficulte, 3)
-        # Dans le Marché : 5 = très difficile -> × 1,8 sur le Rendement total ; Rendement prod brut
+        # Dans le Marché : 5 = très difficile -> × 1,96 sur le Rendement prod ET le Rendement total (donc la Note)
         reponse = self.client.patch(f'/api/marches/descriptions/{self.d1.id}/', {'difficulte': 5}, format='json')
         self.assertEqual(reponse.status_code, 200, reponse.data)
         ajuste = self.lignes(feuille['id'])[0]
-        self.assertEqual(ajuste['difficulte_details']['coefficient'], '1.80')
-        self.assertEqual(ajuste['rendement_prod'], brut['rendement_prod'])
-        self.assertAlmostEqual(float(ajuste['rendement_total']), float(brut['rendement_total']) * 1.8, places=1)
+        self.assertEqual(ajuste['difficulte_details']['coefficient'], '1.96')
+        self.assertAlmostEqual(float(ajuste['rendement_prod']), float(brut['rendement_prod']) * 1.96, places=1)
+        self.assertAlmostEqual(float(ajuste['rendement_total']), float(brut['rendement_total']) * 1.96, places=1)
+        # Échelle géométrique par défaut : 0,51 / 0,71 / 1 / 1,4 / 1,96
+        self.assertEqual(list(ParametresRendement.actuels().coefficients().values()), [D('0.51'), D('0.71'), D('1.00'), D('1.40'), D('1.96')])
         # Coefficients réglables un par un (API, administrateurs) ; les difficultés déjà fixées gardent leur coefficient
         get_user_model().objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
         reponse = self.client.put('/api/rendements/parametres/', {'coefficients_difficulte': {'1': '0.5', '2': '0.8', '3': '1', '4': '1.3',
@@ -826,7 +828,7 @@ class DifficulteTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         self.assertEqual(reponse.status_code, 200, reponse.data)
         self.assertEqual(ParametresRendement.actuels().coefficient_difficulte(5), D('2.00'))
         self.d1.refresh_from_db()
-        self.assertEqual(self.d1.coefficient_difficulte, D('1.80'))
+        self.assertEqual(self.d1.coefficient_difficulte, D('1.96'))
         d2 = Description.objects.get(pk=self.d2.pk)
         d2.difficulte = 4
         d2.save()
@@ -843,4 +845,4 @@ class DifficulteTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         rendement_de = lambda: next(e['rendement'] for e in globale(admin, {'descriptions': str(self.d1.id)})['employes'])
         avec_difficulte_5 = rendement_de()
         Description.objects.filter(pk=self.d1.pk).update(coefficient_difficulte=1)
-        self.assertAlmostEqual(avec_difficulte_5, rendement_de() * 1.8, delta=0.05)
+        self.assertAlmostEqual(avec_difficulte_5, rendement_de() * 1.96, delta=0.05)

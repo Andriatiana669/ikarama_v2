@@ -80,7 +80,7 @@ const champs: ChampFormulaire[] = [
   },
   { cle: 'ajuster_difficulte', libelle: 'Ajuster selon la difficulté des descriptions (1 : très facile … 5 : très difficile ; 3 = normale par défaut)',
     type: 'case', pleineLargeur: true,
-    aide: 'Le Rendement total de chaque ligne compte sa quantité × le coefficient de sa difficulté (Paramètres > Rendement & Note) ; le Rendement prod reste brut.' },
+    aide: 'Le Rendement prod et le Rendement total de chaque ligne (donc la Note de rendement) comptent sa quantité × le coefficient de sa difficulté (Paramètres > Rendement & Note).' },
   { cle: 'quantite_min', libelle: 'Quantité min', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
   { cle: 'rendement_min', libelle: 'Rendement Objectif min (/ j)', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },
   { cle: 'quantite_max', libelle: 'Quantité max', type: 'nombre', requis: true, visible: (v) => v.type_rendement === 'INTERVALLE' },

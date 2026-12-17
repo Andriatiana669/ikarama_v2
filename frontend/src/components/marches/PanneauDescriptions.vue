@@ -74,7 +74,7 @@ const champs = computed<ChampFormulaire[]>(() => [
   ...(props.prestation?.ajuster_difficulte ? [{
     cle: 'difficulte', libelle: 'Difficulté', type: 'select' as const, defaut: 3,
     options: NIVEAUX_DIFFICULTE.map((l, i) => ({ valeur: i + 1, libelle: `${i + 1} : ${l}` })),
-    aide: 'Le Rendement total compte la quantité × le coefficient de cette difficulté (Paramètres > Rendement & Note).',
+    aide: 'Le Rendement prod et le Rendement total comptent la quantité × le coefficient de cette difficulté (Paramètres > Rendement & Note).',
   }] : []),
   ...(props.affaire?.report_dt
     ? [{

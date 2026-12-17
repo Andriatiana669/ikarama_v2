@@ -121,8 +121,9 @@ const NIVEAUX_DIFFICULTE = ['Très facile', 'Facile', 'Normale', 'Difficile', 'T
                     type="number" min="0.01" step="0.05" :aria-label="`Coefficient de la difficulté ${n}`" /></label>
                 </td></tr></tbody>
               </table>
-              <p class="texte-xs texte-doux">Rendement total = Quantité × coefficient ÷ temps × heures par jour ; le Rendement prod reste brut. Chaque description garde
-                le coefficient en vigueur quand sa difficulté a été fixée : modifier un coefficient ne change pas les difficultés déjà fixées.</p>
+              <p class="texte-xs texte-doux">Le Rendement prod et le Rendement total comptent la quantité × le coefficient (donc la Note de rendement aussi).
+                Bon coefficient d’un niveau = rendement d’une description normale ÷ rendement constaté à ce niveau ; par défaut, échelle géométrique
+                (× 1,4 par niveau). Chaque description garde le coefficient en vigueur quand sa difficulté a été fixée.</p>
             </fieldset>
             <UiChamp v-slot="{ id }" libelle="Heures par jour" aide="Les temps sont en heures : le rendement est ramené à une journée." :erreur="premiere('heures_par_jour')">
               <input :id="id" v-model="parametres.heures_par_jour" class="saisie court" inputmode="decimal" />
