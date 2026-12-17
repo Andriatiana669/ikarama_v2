@@ -25,9 +25,13 @@ const choix = reactive({ affaires: [] as (number | string)[], prestations: [] as
   employes: [] as (number | string)[], mois: [] as (number | string)[] })
 // Période : Du… Au… (Date de début des lignes) ; le temps pointé suit la même période
 const periode = reactive({ debut: '', fin: '' })
+// Bascule Employés / Contrôleurs : les Contrôleurs n'ont qu'une note de rendement (Temps Estimatif Contrôle ÷ Temps de contrôle)
+const role = ref<'employe' | 'controleur'>('employe')
+const controleurs = computed(() => role.value === 'controleur')
 const filtres = computed<Record<string, string>>(() => ({
   ...Object.fromEntries(Object.entries(choix).map(([k, v]) => [k, v.join(',')])),
   debut: periode.debut, fin: periode.fin,
+  ...(controleurs.value ? { role: 'controleur' } : {}),
 }))
 const NOMS_MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const optionsMois = computed(() => (resume.value?.options.mois ?? []).map((m) => ({ id: m, nom: `${NOMS_MOIS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` })))
@@ -54,22 +58,22 @@ const source = {
   lister: (p?: Record<string, unknown>) => notesApi.lister({ ...(p ?? {}), ...filtres.value }),
   exporter: (p: Record<string, unknown>) => notesApi.exporter({ ...p, ...filtres.value }),
 }
-const colonnes: Colonne[] = [
-  { cle: 'employe', libelle: 'Employé', triable: true },
+const colonnes = computed<Colonne[]>(() => [
+  { cle: 'employe', libelle: controleurs.value ? 'Contrôleur' : 'Employé', triable: true },
   { cle: 'nb_affaires', libelle: 'Affaire', triable: true, alignement: 'droite' },
   { cle: 'nb_prestations', libelle: 'Prestation', triable: true, alignement: 'droite' },
-  { cle: 'heures', libelle: 'Temps (h)', triable: true, alignement: 'droite', masqueeParDefaut: true },
+  { cle: 'heures', libelle: controleurs.value ? 'Temps de contrôle (h)' : 'Temps (h)', triable: true, alignement: 'droite', masqueeParDefaut: true },
   { cle: 'note_rendement', libelle: 'Note de rendement moyenne', triable: true, alignement: 'droite' },
-  { cle: 'note_qualite', libelle: 'Note de qualité moyenne', triable: true, alignement: 'droite' },
-]
+  ...(controleurs.value ? [] : [{ cle: 'note_qualite', libelle: 'Note de qualité moyenne', triable: true, alignement: 'droite' as const }]),
+])
 const CLASSES = [
   { valeur: 'bonne', libelle: 'Bonne (4 et plus)' }, { valeur: 'moyenne', libelle: 'Moyenne (2,5 à 4)' },
   { valeur: 'faible', libelle: 'Faible (moins de 2,5)' }, { valeur: 'aucune', libelle: 'Sans note' },
 ]
-const filtresTableau: ChampFormulaire[] = [
+const filtresTableau = computed<ChampFormulaire[]>(() => [
   { cle: 'note_rendement', libelle: 'Note de rendement', type: 'select', placeholder: 'Toutes', options: CLASSES },
-  { cle: 'note_qualite', libelle: 'Note de qualité', type: 'select', placeholder: 'Toutes', options: CLASSES },
-]
+  ...(controleurs.value ? [] : [{ cle: 'note_qualite', libelle: 'Note de qualité', type: 'select' as const, placeholder: 'Toutes', options: CLASSES }]),
+])
 // Les filtres de gauche changent : le tableau se recharge
 watch(filtres, () => tableau.value?.recharger(), { deep: true })
 
@@ -88,7 +92,7 @@ async function ouvrirDetail(l: LigneNotes) {
   try {
     detail.value = await notesApi.detail({ employe: l.employe.id, affaires: filtres.value.affaires ?? '',
       prestations: filtres.value.prestations ?? '', projets: filtres.value.projets ?? '',
-      mois: filtres.value.mois ?? '', debut: periode.debut, fin: periode.fin })
+      mois: filtres.value.mois ?? '', debut: periode.debut, fin: periode.fin, ...(controleurs.value ? { role: 'controleur' } : {}) })
   } catch (e) {
     toast.erreur(e)
   }
@@ -101,8 +105,16 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
     <header class="ligne-titre">
       <div>
         <h1>Notes</h1>
-        <p class="texte-doux texte-petit">Notes de rendement et de qualité de chaque employé, pondérées par le temps passé sur chaque affaire
+        <p v-if="!controleurs" class="texte-doux texte-petit">Notes de rendement et de qualité de chaque employé, pondérées par le temps passé sur chaque affaire
           (Production, Contrôle, Reprise) : Σ (note de l’affaire × part du temps) ; une affaire pointée sans note compte pour 0.</p>
+        <p v-else class="texte-doux texte-petit">Note de rendement de chaque contrôleur : par ligne, note à l’objectif × (Temps Estimatif Contrôle ÷ Temps de
+          contrôle), plafonnée ; pondérée par le temps de contrôle passé sur chaque affaire ; une affaire contrôlée sans note compte pour 0.</p>
+      </div>
+      <div class="bascule-role" role="radiogroup" aria-label="Notes des employés ou des contrôleurs">
+        <button type="button" role="radio" :aria-checked="!controleurs" :class="{ actif: !controleurs }" @click="role = 'employe'">
+          <i class="bi bi-person-workspace" aria-hidden="true" /> Employés</button>
+        <button type="button" role="radio" :aria-checked="controleurs" :class="{ actif: controleurs }" @click="role = 'controleur'">
+          <i class="bi bi-clipboard-check" aria-hidden="true" /> Contrôleurs</button>
       </div>
     </header>
 
@@ -118,7 +130,7 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
         <ListeCases v-model="choix.affaires" titre="Affaires" :options="resume?.options.affaires ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.prestations" titre="Prestations" :options="resume?.options.prestations ?? []" aide="Aucune cochée : toutes." />
         <ListeCases v-model="choix.projets" titre="Projets / Communes" :options="resume?.options.projets ?? []" aide="Aucun coché : tous." />
-        <ListeCases v-model="choix.employes" titre="Liste des employés" :options="resume?.options.employes ?? []" aide="Aucun coché : tous." />
+        <ListeCases v-model="choix.employes" :titre="controleurs ? 'Liste des contrôleurs' : 'Liste des employés'" :options="resume?.options.employes ?? []" aide="Aucun coché : tous." />
       </aside>
 
       <div class="centre">
@@ -126,9 +138,9 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
           <div class="indicateur" :class="classeNote(resume.moyennes.note_rendement)">
             <span class="libelle">Note de rendement moyenne</span>
             <strong>{{ note(resume.moyennes.note_rendement) }}</strong>
-            <span class="texte-xs texte-doux">moyenne des {{ resume.moyennes.nb_employes }} employé(s)</span>
+            <span class="texte-xs texte-doux">moyenne des {{ resume.moyennes.nb_employes }} {{ controleurs ? 'contrôleur(s)' : 'employé(s)' }}</span>
           </div>
-          <div class="indicateur" :class="classeNote(resume.moyennes.note_qualite)">
+          <div v-if="!controleurs" class="indicateur" :class="classeNote(resume.moyennes.note_qualite)">
             <span class="libelle">Note de qualité moyenne</span>
             <strong>{{ note(resume.moyennes.note_qualite) }}</strong>
             <span class="texte-xs texte-doux">moyenne des {{ resume.moyennes.nb_employes }} employé(s)</span>
@@ -136,14 +148,15 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
           <div class="indicateur">
             <span class="libelle">Temps pris en compte</span>
             <strong>{{ nombre(resume.moyennes.heures, 1) }} h</strong>
-            <span class="texte-xs texte-doux">Production, Contrôle, Reprise</span>
+            <span class="texte-xs texte-doux">{{ controleurs ? 'Temps de contrôle' : 'Production, Contrôle, Reprise' }}</span>
           </div>
         </div>
 
-        <TableauDonnees ref="tableau" titre="Notes par employé" icone="award" cle-stockage="rendement-notes" :source="source"
+        <TableauDonnees :key="role" ref="tableau" :titre="controleurs ? 'Notes par contrôleur' : 'Notes par employé'" icone="award"
+          :cle-stockage="controleurs ? 'rendement-notes-controleurs' : 'rendement-notes'" :source="source"
           :colonnes="colonnes" :filtres="filtresTableau" :taille-page="25" :cliquable="false"
           placeholder-recherche="Rechercher un employé" vide-titre="Aucune note pour cette sélection"
-          vide-texte="Les notes viennent des lignes de feuille où la personne est « Employé ».">
+          :vide-texte="controleurs ? 'Les notes viennent des lignes de feuille livrées où la personne est « Contrôleur ».' : 'Les notes viennent des lignes de feuille où la personne est « Employé ».'">
           <template #cellule-employe="{ ligne }">
             <span class="personne"><UiAvatar :nom="ligne.employe.nom_affiche" :matricule="ligne.employe.code_barre" />{{ ligne.employe.identifiant }}</span>
           </template>
@@ -172,14 +185,15 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
       <template v-else>
         <div class="resume-detail">
           <span>Note de rendement : <strong class="valeur-note" :class="classeNote(detail.note_rendement)">{{ note(detail.note_rendement) }}</strong></span>
-          <span>Note de qualité : <strong class="valeur-note" :class="classeNote(detail.note_qualite)">{{ note(detail.note_qualite) }}</strong></span>
-          <span class="texte-doux">{{ nombre(detail.heures, 1) }} h (Production, Contrôle, Reprise)</span>
+          <span v-if="!controleurs">Note de qualité : <strong class="valeur-note" :class="classeNote(detail.note_qualite)">{{ note(detail.note_qualite) }}</strong></span>
+          <span class="texte-doux">{{ nombre(detail.heures, 1) }} h ({{ controleurs ? 'temps de contrôle' : 'Production, Contrôle, Reprise' }})</span>
         </div>
         <h3 class="titre-detail">Par affaire (pondération par le temps)</h3>
         <div class="tableau-conteneur">
           <table class="notes compact">
             <thead><tr><th>Affaire</th><th class="droite">Temps</th><th class="droite">Part</th>
-              <th class="droite">Note de rendement</th><th class="droite">× part</th><th class="droite">Note de qualité</th><th class="droite">× part</th></tr></thead>
+              <th class="droite">Note de rendement</th><th class="droite">× part</th>
+              <template v-if="!controleurs"><th class="droite">Note de qualité</th><th class="droite">× part</th></template></tr></thead>
             <tbody>
               <tr v-for="a in detail.affaires" :key="a.affaire.id">
                 <td class="gras">{{ a.affaire.nom }}</td>
@@ -187,12 +201,14 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
                 <td class="droite">{{ nombre(a.part, 1) }} %</td>
                 <td class="droite"><span class="valeur-note" :class="classeNote(a.note_rendement)">{{ note(a.note_rendement) }}</span></td>
                 <td class="droite texte-doux">{{ nombre(a.contribution_rendement, 3) }}</td>
-                <td class="droite"><span class="valeur-note" :class="classeNote(a.note_qualite)">{{ note(a.note_qualite) }}</span></td>
-                <td class="droite texte-doux">{{ nombre(a.contribution_qualite, 3) }}</td>
+                <template v-if="!controleurs">
+                  <td class="droite"><span class="valeur-note" :class="classeNote(a.note_qualite)">{{ note(a.note_qualite) }}</span></td>
+                  <td class="droite texte-doux">{{ nombre(a.contribution_qualite, 3) }}</td>
+                </template>
               </tr>
             </tbody>
             <tfoot><tr><td class="gras">Note finale (somme)</td><td /><td class="droite">100 %</td><td /><td class="droite gras">{{ note(detail.note_rendement) }}</td>
-              <td /><td class="droite gras">{{ note(detail.note_qualite) }}</td></tr></tfoot>
+              <template v-if="!controleurs"><td /><td class="droite gras">{{ note(detail.note_qualite) }}</td></template></tr></tfoot>
           </table>
         </div>
         <p class="texte-xs texte-doux">Une affaire pointée sans note compte pour 0 ; une affaire notée mais jamais pointée (temps 0) n’entre pas dans la note.</p>
@@ -200,7 +216,8 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
         <div class="tableau-conteneur defilant">
           <table class="notes compact">
             <thead><tr><th>Feuille</th><th>Affaire</th><th>Projet / Commune</th><th>Description</th><th class="droite">Quantité</th><th>Statut</th>
-              <th class="droite">Rendement</th><th class="droite">Qualité</th></tr></thead>
+              <template v-if="controleurs"><th class="droite">Temps Estimatif Contrôle</th><th class="droite">Temps de contrôle</th><th class="droite">Note</th></template>
+              <template v-else><th class="droite">Rendement</th><th class="droite">Qualité</th></template></tr></thead>
             <tbody>
               <tr v-for="l in detail.lignes" :key="`${l.feuille_id}-${l.numero}`">
                 <td><RouterLink :to="`/google-sheet/feuilles/${l.feuille_id}`">{{ l.feuille }}</RouterLink><span class="texte-xs texte-doux">, ligne {{ l.numero }}</span></td>
@@ -209,8 +226,12 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
                 <td>{{ l.description }}</td>
                 <td class="droite">{{ nombre(l.quantite) }} {{ l.unite }}</td>
                 <td><span v-if="l.statut" class="statut" :style="{ background: l.statut_couleur ?? undefined }">{{ l.statut }}</span><span v-else class="texte-leger">—</span></td>
+                <template v-if="controleurs">
+                  <td class="droite">{{ l.temps_estimatif_controle == null ? '—' : `${nombre(l.temps_estimatif_controle, 2)} h` }}</td>
+                  <td class="droite">{{ l.temps_controle == null ? '—' : `${nombre(l.temps_controle, 2)} h` }}</td>
+                </template>
                 <td class="droite"><span class="valeur-note" :class="classeNote(l.note_rendement)">{{ note(l.note_rendement) }}</span></td>
-                <td class="droite"><span class="valeur-note" :class="classeNote(l.note_qualite)">{{ note(l.note_qualite) }}</span></td>
+                <td v-if="!controleurs" class="droite"><span class="valeur-note" :class="classeNote(l.note_qualite)">{{ note(l.note_qualite) }}</span></td>
               </tr>
               <tr v-if="!detail.lignes.length"><td colspan="8" class="texte-doux">Aucune ligne de feuille notée.</td></tr>
             </tbody>
@@ -222,6 +243,10 @@ watch(detailOuvert, (v) => !v && (detail.value = null))
 </template>
 
 <style scoped>
+.bascule-role { display: inline-flex; height: 38px; border: 1px solid var(--bordure-forte); border-radius: var(--rayon); overflow: hidden; flex: none; }
+.bascule-role button { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: none; background: var(--surface); color: var(--texte-doux); font-weight: 600; cursor: pointer; }
+.bascule-role button + button { border-left: 1px solid var(--bordure); }
+.bascule-role button.actif { background: var(--marine); color: #fff; }
 .page-large { max-width: none; }
 .ligne-titre { margin-bottom: var(--e4); }
 .disposition { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--e4); align-items: start; }

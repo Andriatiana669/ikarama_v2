@@ -380,6 +380,16 @@ class LigneSerializer(serializers.ModelSerializer):
             return None   # tout le projet n'a pas encore le statut qui active la note
         return texte(calculs.note_rendement(self._rendement_total(obj), self._objectif(obj), self._parametres()))
 
+    def get_note_controle(self, obj):
+        """Note du Contrôleur de la ligne (Rendement > Notes, Contrôleurs) : comme la Note de rendement, seulement quand
+        tout le projet est livré ; Temps Estimatif Contrôle ÷ Temps de contrôle."""
+        from .services import estimatif_controle
+        notables = self._projets_notables(obj.feuille_id)
+        if notables is not None and (obj.description is None or obj.description.projet_id not in notables):
+            return None
+        reglages = self._reglages_estimatif()[0]
+        return texte(calculs.note_controle(estimatif_controle(obj.temps_prod, reglages), obj.temps_controle, self._parametres()))
+
     def get_note_qualite(self, obj):
         if obj.feuille.utiliser_criteres:
             return texte(calculs.note_qualite_criteres([n.note for n in obj.notes.all()]))

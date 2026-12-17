@@ -228,6 +228,18 @@ moyenne** sur le projet (bon, moyen, faible). Les messages et les seuils se règ
 livraison** ; un message est tiré au hasard dans la catégorie. Un clic sur la notification « 🎉 … est livré ! » rouvre
 la fenêtre à tout moment.
 
+## Rendement > Notes : Employés et Contrôleurs
+
+La bascule **Employés / Contrôleurs** en haut de Rendement > Notes affiche les notes des Contrôleurs (lignes où la
+personne est « Contrôleur »). Ils n'ont qu'une **Note de rendement** (pas de note de qualité) :
+- par ligne livrée : **note à l'objectif × (Temps Estimatif Contrôle ÷ Temps de contrôle)**, plafonnée à la note
+  maximale (contrôler dans le temps estimé donne la note à l'objectif, deux fois plus vite le double) ;
+- par affaire : la moyenne de ses lignes notées ;
+- au total : **pondérée par le temps de contrôle passé sur chaque affaire**, comme pour les Employés (une affaire
+  contrôlée sans note compte pour 0).
+Le détail montre, ligne par ligne, le Temps Estimatif Contrôle, le Temps de contrôle et la note. Mêmes droits et
+mêmes filtres que pour les Employés.
+
 ## Le Rendement : filtres réactifs
 
 Les listes de filtres se mettent à jour entre elles : cocher une personne ne laisse, dans Affaires, Prestations, Projets,

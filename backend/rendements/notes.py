@@ -22,6 +22,8 @@ voir d'autres personnes (et exporter) selon le périmètre d'un rôle.
   GET notes/resume/?…      listes des filtres et moyennes de la sélection
   GET notes/detail/?employe=&…   détail d'une personne : par affaire (temps, part, notes, contribution), puis ligne par ligne
   GET notes/exporter/?…    le tableau en Excel
+  ?role=controleur : les Contrôleurs (lignes où ils sont « Contrôleur ») ; Note de rendement moyenne = moyenne simple des
+  notes de contrôle (note à l'objectif × Temps Estimatif Contrôle ÷ Temps de contrôle, plafonnée), pas de note de qualité.
 """
 from decimal import Decimal, InvalidOperation
 
@@ -35,6 +37,15 @@ from ikarama.vues import reponse_excel
 from utilisateurs.models import Employe
 
 MODULE = 'rendement_notes'
+
+
+def est_controleur(parametres):
+    """?role=controleur : les notes des Contrôleurs (Temps Estimatif Contrôle ÷ Temps de contrôle), sinon des Employés."""
+    return str(parametres.get('role') or '') == 'controleur'
+
+
+def _personne(ligne, parametres):
+    return ligne.controleur if est_controleur(parametres) else ligne.employe
 
 
 def _ids(valeur):
@@ -77,8 +88,9 @@ def dans_periode(jour, debut, fin, mois):
 def lignes_visibles(user, parametres, action='voir'):
     """Lignes notables des personnes du périmètre, et les listes proposées dans les filtres."""
     personnes = Employe.objects.filter(q_acces()).filter(q_droit(user, MODULE, action))
-    lignes = (LigneFeuille.objects.filter(employe__in=personnes, description__isnull=False)
-              .select_related('feuille', 'statut', 'employe', 'description__projet__affaire', 'description__projet__prestation',
+    champ = 'controleur' if est_controleur(parametres) else 'employe'   # rôle de la personne sur la ligne
+    lignes = (LigneFeuille.objects.filter(**{f'{champ}__in': personnes}, description__isnull=False)
+              .select_related('feuille', 'statut', champ, 'description__projet__affaire', 'description__projet__prestation',
                               'description__projet__rendement')
               .prefetch_related('notes', 'feuille__criteres'))
     toutes = list(lignes)
@@ -92,7 +104,7 @@ def lignes_visibles(user, parametres, action='voir'):
             options['prestations'][p.prestation_id] = p.prestation.nom
             if not prestations or p.prestation_id in prestations:
                 options['projets'][p.id] = (p.nom, p.prestation.nom)
-        options['employes'][l.employe_id] = l.employe.identifiant
+        options['employes'][_personne(l, parametres).pk] = _personne(l, parametres).identifiant
     # Période : Date de début des lignes ; mois proposés = ceux des lignes visibles (avant le choix des mois)
     debut, fin, mois = periode(parametres)
     options['mois'] = sorted({l.date_debut.strftime('%Y-%m') for l in toutes
@@ -102,7 +114,7 @@ def lignes_visibles(user, parametres, action='voir'):
                 and (not affaires or l.description.projet.affaire_id in affaires)
                 and (not prestations or l.description.projet.prestation_id in prestations)
                 and (not projets or l.description.projet_id in projets)
-                and (not employes or l.employe_id in employes)]
+                and (not employes or _personne(l, parametres).pk in employes)]
     return retenues, {
         'affaires': sorted([{'id': k, 'nom': v} for k, v in options['affaires'].items()], key=lambda x: x['nom']),
         'prestations': sorted([{'id': k, 'nom': v} for k, v in options['prestations'].items()], key=lambda x: x['nom']),
@@ -176,8 +188,68 @@ def _temps_par_affaire(user, parametres, action, employes_ids):
     return minutes, prestations, noms
 
 
+def calculer_controleurs(user, parametres, action='voir', request=None):
+    """
+    Une ligne par Contrôleur. Note d'une ligne = note à l'objectif × Temps Estimatif Contrôle ÷ Temps de contrôle
+    (plafonnée ; projets livrés). Note d'une affaire = moyenne de ses lignes notées. Note de rendement moyenne =
+    PONDÉRÉE PAR LE TEMPS DE CONTRÔLE passé sur chaque affaire, comme pour les Employés : une affaire contrôlée sans note
+    compte pour 0 ; sans aucun temps de contrôle, moyenne simple des affaires. Pas de note de qualité.
+    """
+    from gsheets.serializers import LigneSerializer
+    serializer = LigneSerializer(context={'request': request})
+    lignes, options = lignes_visibles(user, parametres, action)
+    # Mêmes droits que pour les Employés : seulement les personnes du périmètre (par défaut : ses propres notes)
+    personnes = set(Employe.objects.filter(q_acces()).filter(q_droit(user, MODULE, action)).values_list('pk', flat=True))
+    if _ids(parametres.get('employes')):
+        personnes &= set(_ids(parametres.get('employes')))
+    par_personne = {}
+    for l in lignes:
+        if not l.controleur_id or l.controleur_id not in personnes:
+            continue   # ligne sans Contrôleur, ou Contrôleur hors du périmètre
+        affaire = l.description.projet.affaire
+        p = par_personne.setdefault(l.controleur_id, {'personne': l.controleur, 'notes': [], 'temps': Decimal(0), 'prestations': set(),
+                                                      'affaires': {}})
+        note = _nombre(serializer.get_note_controle(l))
+        a = p['affaires'].setdefault(affaire.id, {'nom': _nom_affaire(affaire), 'notes': [], 'temps': Decimal(0), 'nb_lignes': 0})
+        a['nb_lignes'] += 1
+        a['temps'] += l.temps_controle or 0
+        p['temps'] += l.temps_controle or 0
+        p['prestations'].add(l.description.projet.prestation_id)
+        if note is not None:
+            p['notes'].append(note)
+            a['notes'].append(note)
+    resultat = []
+    for c_id, p in par_personne.items():
+        personne = p['personne']
+        total = sum(a['temps'] for a in p['affaires'].values())
+        details, note_r = [], Decimal(0)
+        for a_id, a in sorted(p['affaires'].items(), key=lambda x: x[1]['nom']):
+            moyenne = _moyenne(a['notes'])
+            part = (a['temps'] / total) if total else Decimal(0)
+            contribution = Decimal(str(moyenne or 0)) * part   # affaire contrôlée sans note : 0
+            note_r += contribution
+            details.append({'affaire': {'id': a_id, 'nom': a['nom']}, 'heures': round(float(a['temps']), 2),
+                            'part': round(float(part) * 100, 1), 'note_rendement': moyenne, 'note_qualite': None,
+                            'contribution_rendement': round(float(contribution), 3), 'contribution_qualite': None,
+                            'nb_lignes': a['nb_lignes'], 'nb_notes_rendement': len(a['notes']), 'nb_notes_qualite': 0})
+        if total:
+            finale = round(float(note_r), 2) if any(d['nb_notes_rendement'] for d in details) else None
+        else:   # aucun temps de contrôle : moyenne simple des notes des affaires
+            finale = _moyenne([d['note_rendement'] for d in details if d['note_rendement'] is not None])
+        resultat.append({
+            'id': c_id,
+            'employe': {'id': c_id, 'identifiant': personne.identifiant, 'nom_affiche': personne.nom_affiche, 'code_barre': personne.code_barre},
+            'nb_affaires': len(details), 'nb_prestations': len(p['prestations']), 'heures': round(float(total), 2),
+            'note_rendement': finale, 'note_qualite': None, 'sans_temps': not total, 'nb_notes': len(p['notes']),
+            'affaires': details,
+        })
+    return resultat, options
+
+
 def calculer(user, parametres, action='voir', request=None):
     """Une ligne par employé : nombre d'affaires et de prestations, notes pondérées par le temps, détail par affaire."""
+    if est_controleur(parametres):
+        return calculer_controleurs(user, parametres, action, request)
     from gsheets.serializers import LigneSerializer
     serializer = LigneSerializer(context={'request': request})
     lignes, options = lignes_visibles(user, parametres, action)
@@ -295,6 +367,8 @@ class DetailNotesView(APIView):
             return Response({'detail': 'Personne introuvable.'}, status=404)
         verifier(request.user, MODULE, 'voir', employe)
         parametres = {**request.query_params.dict(), 'employes': str(employe.pk)}
+        if est_controleur(parametres):
+            return Response(detail_controleur(request, employe, parametres))
         calcul, _ = calculer(request.user, parametres, request=request)
         resume = calcul[0] if calcul else None
         lignes, _ = lignes_visibles(request.user, parametres)
@@ -329,10 +403,44 @@ class DetailNotesView(APIView):
         })
 
 
+def detail_controleur(request, employe, parametres):
+    """Le détail d'un Contrôleur : par affaire, puis chaque ligne (Temps Estimatif Contrôle, Temps de contrôle, note)."""
+    from gsheets.serializers import LigneSerializer
+    from gsheets.services import estimatif_controle
+    from gsheets.models import ParametresTempsEstimatif
+    calcul, _ = calculer_controleurs(request.user, parametres, request=request)
+    resume = calcul[0] if calcul else None
+    lignes, _ = lignes_visibles(request.user, parametres)
+    serializer = LigneSerializer(context={'request': request})
+    reglages = ParametresTempsEstimatif.actuels()
+    details = []
+    for l in sorted(lignes, key=lambda x: (_nom_affaire(x.description.projet.affaire), x.description.projet.prestation.nom,
+                                           x.description.projet.nom, x.numero)):
+        p = l.description.projet
+        estime = estimatif_controle(l.temps_prod, reglages)
+        details.append({'feuille_id': l.feuille_id, 'feuille': l.feuille.nom, 'numero': l.numero, 'affaire': _nom_affaire(p.affaire),
+                        'prestation': p.prestation.nom, 'projet': p.nom, 'description': l.description.nom,
+                        'quantite': float(l.description.quantite or 0), 'unite': p.prestation.unite,
+                        'statut': l.statut.nom if l.statut else None, 'statut_couleur': l.statut.couleur if l.statut else None,
+                        'temps_estimatif_controle': float(estime) if estime is not None else None,
+                        'temps_controle': float(l.temps_controle) if l.temps_controle is not None else None,
+                        'note_rendement': _nombre(serializer.get_note_controle(l)), 'note_qualite': None})
+    return {'employe': {'id': employe.id, 'identifiant': employe.identifiant, 'nom_affiche': employe.nom_affiche}, 'role': 'controleur',
+            'note_rendement': resume['note_rendement'] if resume else None, 'note_qualite': None,
+            'heures': resume['heures'] if resume else 0, 'affaires': resume['affaires'] if resume else [], 'prestations': [],
+            'lignes': details}
+
+
 class ExportNotesView(APIView):
     def get(self, request):
         verifier(request.user, MODULE, 'exporter')
         lignes, _ = lignes_tableau(request.user, request.query_params, 'exporter', request)
+        if est_controleur(request.query_params):
+            colonnes = [{'cle': c, 'libelle': l, 'nombre': n} for c, l, n in (
+                ('employe', 'Contrôleur', False), ('nb_affaires', 'Affaires', True), ('nb_prestations', 'Prestations', True),
+                ('heures', 'Temps de contrôle (h)', True), ('note_rendement', 'Note de rendement moyenne (contrôle)', True),
+                ('nb_notes', 'Lignes notées', True))]
+            return reponse_excel('Notes des contrôleurs', colonnes, [{**l, 'employe': l['employe']['identifiant']} for l in lignes])
         colonnes = [{'cle': c, 'libelle': l} for c, l in (
             ('employe', 'Employé'), ('nb_affaires', 'Affaires'), ('nb_prestations', 'Prestations'), ('heures', 'Temps (h)'),
             ('note_rendement', 'Note de rendement moyenne (pondérée)'), ('note_qualite', 'Note de qualité moyenne (pondérée)'),

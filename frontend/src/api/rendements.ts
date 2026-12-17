@@ -320,7 +320,10 @@ export interface DetailNotes {
   heures: number
   affaires: AffaireNotes[]
   lignes: { feuille_id: number; feuille: string; numero: number; affaire: string; prestation: string; projet: string; description: string
-    quantite: number; unite: string; statut: string | null; statut_couleur: string | null; note_rendement: number | null; note_qualite: number | null }[]
+    quantite: number; unite: string; statut: string | null; statut_couleur: string | null
+    /** Contrôleurs : Temps Estimatif Contrôle et Temps de contrôle de la ligne */
+    temps_estimatif_controle?: number | null
+    temps_controle?: number | null; note_rendement: number | null; note_qualite: number | null }[]
 }
 export const notesApi = {
   /** Le tableau (paginé comme les tableaux des feuilles) */

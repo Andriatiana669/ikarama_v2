@@ -69,3 +69,13 @@ def note_qualite_reprise(temps_prod, temps_reprise, parametres):
         if tranche.get('jusqua') is None or pourcentage < Decimal(str(tranche['jusqua'])):
             return arrondi(Decimal(str(tranche['note'])))
     return None
+
+
+def note_controle(estimatif_controle, temps_controle, parametres):
+    """Note du Contrôleur : note à l'objectif × (Temps Estimatif Contrôle ÷ Temps de contrôle), plafonnée à la note max.
+    Contrôler dans le temps estimé donne la note à l'objectif ; deux fois plus vite, le double (plafonné)."""
+    estimatif, temps = _d(estimatif_controle), _d(temps_controle)
+    if estimatif is None or temps is None or temps <= 0 or estimatif <= 0:
+        return None
+    note = parametres.note_objectif * estimatif / temps
+    return arrondi(max(Decimal(0), min(parametres.note_max, note)))

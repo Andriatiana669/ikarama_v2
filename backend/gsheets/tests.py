@@ -846,3 +846,65 @@ class DifficulteTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
         avec_difficulte_5 = rendement_de()
         Description.objects.filter(pk=self.d1.pk).update(coefficient_difficulte=1)
         self.assertAlmostEqual(avec_difficulte_5, rendement_de() * 1.96, delta=0.05)
+
+
+class NotesControleursTests(DonneesFeuilleMixin, AuthentifieMixin, TestCase):
+    def test_notes_des_controleurs(self):
+        """Note = note à l'objectif × Temps Estimatif Contrôle ÷ Temps de contrôle (plafonnée) ; pondérée par affaire ; droits ; export."""
+        from django.contrib.auth import get_user_model
+
+        from marches.models import Statut
+        feuille = self.creer().data
+        livre = Statut.objects.create(nom='Livré', active_note_rendement=True)
+        l1, l2 = LigneFeuille.objects.filter(feuille_id=feuille['id']).order_by('numero')
+        # Temps Estimatif Contrôle = 20 % du Temps de prod : 10 h -> 2 h
+        LigneFeuille.objects.filter(pk=l1.pk).update(temps_prod=10, temps_controle=2, controleur=self.membre, statut=livre)   # 2,5
+        LigneFeuille.objects.filter(pk=l2.pk).update(temps_prod=10, temps_controle=1, controleur=self.membre, statut=livre)   # 5
+        get_user_model().objects.filter(username='PR00001').update(is_staff=True, is_superuser=True)
+        notes = self.client.get('/api/rendements/notes/', {'role': 'controleur'}).data['results']
+        controleur = next(n for n in notes if n['id'] == self.membre.id)
+        # Une seule affaire : sa note = moyenne de ses lignes (2,5 + 5) ÷ 2 = 3,75, et elle pèse 100 %
+        self.assertEqual((controleur['note_rendement'], controleur['note_qualite'], controleur['heures']), (3.75, None, 3.0))
+        self.assertEqual(controleur['affaires'][0]['part'], 100.0)
+        # Une ligne sans Contrôleur ne gêne pas ; une ligne pas livrée n'est pas notée
+        LigneFeuille.objects.filter(pk=l2.pk).update(controleur=None)
+        controleur = next(n for n in self.client.get('/api/rendements/notes/', {'role': 'controleur'}).data['results'] if n['id'] == self.membre.id)
+        self.assertEqual(controleur['note_rendement'], 2.5)
+        LigneFeuille.objects.filter(pk=l2.pk).update(controleur=self.membre, statut=None)
+        controleur = next(n for n in self.client.get('/api/rendements/notes/', {'role': 'controleur'}).data['results'] if n['id'] == self.membre.id)
+        self.assertEqual(controleur['note_rendement'], None)     # le projet n'est plus entièrement livré
+        # Détail, résumé et export
+        self.assertEqual(self.client.get('/api/rendements/notes/detail/', {'employe': self.membre.id, 'role': 'controleur'}).status_code, 200)
+        self.assertEqual(self.client.get('/api/rendements/notes/resume/', {'role': 'controleur'}).status_code, 200)
+        self.assertEqual(self.client.get('/api/rendements/notes/exporter/', {'role': 'controleur'}).status_code, 200)
+        # Droits par défaut : chacun ne voit que ses propres notes (Tiana n'est pas le Contrôleur)
+        tiana = self.client_de('PR2')
+        lignes = tiana.get('/api/rendements/notes/', {'role': 'controleur'}).data['results']
+        self.assertTrue(all(n['id'] == self.membre.id for n in lignes) or not lignes)
+        if self.membre.code_barre != 'PR2':
+            self.assertEqual(lignes, [])
+
+
+class NotesControleursPondereesTests(TestCase):
+    def test_ponderation_par_affaire(self):
+        """Deux affaires : 3 h de contrôle (note 5) et 1 h (note 1) -> (5 × 3 + 1 × 1) ÷ 4 = 4 ; sans note : compte 0."""
+        from decimal import Decimal as D
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from rendements import notes
+        controleur = SimpleNamespace(pk=7, identifiant='PR7', nom_affiche='Contrôleur', code_barre='PR7')
+        def ligne(affaire_id, nom, temps):
+            projet = SimpleNamespace(affaire=SimpleNamespace(id=affaire_id, num_affaire='', nom=nom), prestation_id=1)
+            return SimpleNamespace(controleur_id=7, controleur=controleur, temps_controle=D(temps), description=SimpleNamespace(projet=projet))
+        lignes = [ligne(1, 'A', 3), ligne(2, 'B', 1)]
+        valeurs = {id(lignes[0]): '5', id(lignes[1]): '1'}
+        with mock.patch.object(notes, 'lignes_visibles', return_value=(lignes, {})), \
+             mock.patch('gsheets.serializers.LigneSerializer.get_note_controle', lambda self, l: valeurs[id(l)]), \
+             mock.patch.object(notes.Employe.objects, 'filter') as filtre:
+            filtre.return_value.filter.return_value.values_list.return_value = [7]
+            resultat, _ = notes.calculer_controleurs(None, {})
+            self.assertEqual(resultat[0]['note_rendement'], 4.0)
+            valeurs[id(lignes[1])] = None                                   # affaire B contrôlée mais pas notée : compte 0
+            resultat, _ = notes.calculer_controleurs(None, {})
+            self.assertEqual(resultat[0]['note_rendement'], 3.75)          # 5 × 3 ÷ 4
